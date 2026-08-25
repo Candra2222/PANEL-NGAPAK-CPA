@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Live Stream</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: #000;
+    font-family: 'Segoe UI', Arial, sans-serif;
+}
+
+.video-area {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    overflow: hidden;
+}
+
+.video-area video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.video-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.45) 0%, transparent 25%, transparent 55%, rgba(0,0,0,0.65) 100%);
+    pointer-events: none;
+}
+
+.top-bar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 12px;
+    padding-top: max(12px, env(safe-area-inset-top));
+    z-index: 20;
+}
+
+.top-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.avatar-ring {
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    border: 2px solid #ff1e1e;
+    padding: 2px;
+    flex-shrink: 0;
+}
+
+.avatar-ring img {
+    width: 100%; height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.host-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.host-name {
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+}
+
+.host-followers {
+    color: rgba(255,255,255,0.55);
+    font-size: 10px;
+}
+
+.top-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255,255,255,0.18);
+    backdrop-filter: blur(8px);
+    padding: 3px 8px;
+    border-radius: 4px;
+}
+
+.live-dot {
+    width: 5px; height: 5px;
+    background: #ff1e1e;
+    border-radius: 50%;
+    animation: pulse 1.5s infinite;
+}
+
+.live-text {
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.viewer-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(8px);
+    padding: 3px 8px;
+    border-radius: 4px;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.close-btn {
+    width: 28px; height: 28px;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(8px);
+    border: none;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.join-notification {
+    position: absolute;
+    top: 70px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(8px);
+    padding: 5px 10px;
+    border-radius: 8px;
+    z-index: 20;
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: all 0.3s ease;
+}
+
+.join-notification.show {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.join-notification .join-avatar {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background-size: cover;
+    background-position: center;
+}
+
+.join-notification .join-text {
+    color: rgba(255,255,255,0.8);
+    font-size: 11px;
+}
+
+.join-notification .join-text strong {
+    color: #ffe066;
+}
+
+.side-buttons {
+    position: absolute;
+    right: 10px;
+    bottom: 100px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    z-index: 20;
+}
+
+.side-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.side-btn .icon-circle {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.3);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    transition: transform 0.15s;
+    position: relative;
+}
+
+.side-btn:active .icon-circle {
+    transform: scale(0.85);
+}
+
+.side-btn .icon-circle.active {
+    background: rgba(255,30,30,0.3);
+}
+
+.side-btn .btn-label {
+    color: rgba(255,255,255,0.75);
+    font-size: 9px;
+    font-weight: 600;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+}
+
+.floating-heart {
+    position: absolute;
+    z-index: 25;
+    pointer-events: none;
+    animation: floatHeart 1.8s ease-out forwards;
+}
+
+@keyframes floatHeart {
+    0% { opacity: 1; transform: translateY(0) scale(0.4) rotate(0deg); }
+    15% { opacity: 1; transform: translateY(-30px) scale(1.1) rotate(-8deg); }
+    50% { opacity: 0.9; transform: translateY(-120px) scale(0.9) rotate(8deg); }
+    100% { opacity: 0; transform: translateY(-240px) scale(0.5) rotate(-3deg); }
+}
+
+.comments-area {
+    position: absolute;
+    bottom: 0; left: 0; right: 60px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+    max-height: 45%;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.comments-list {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0 10px 6px;
+    pointer-events: auto;
+}
+
+.comment {
+    margin-bottom: 5px;
+    animation: slideComment 0.35s ease-out;
+    max-width: 80%;
+}
+
+@keyframes slideComment {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.comment-body { display: inline; }
+
+.comment-name {
+    font-size: 12px;
+    font-weight: 700;
+    margin-right: 5px;
+}
+
+.comment-name.color-0 { color: #ffe066; }
+.comment-name.color-1 { color: #6ee7b7; }
+.comment-name.color-2 { color: #93c5fd; }
+.comment-name.color-3 { color: #f9a8d4; }
+.comment-name.color-4 { color: #fbbf24; }
+.comment-name.color-5 { color: #a78bfa; }
+
+.comment-text {
+    color: rgba(255,255,255,0.9);
+    font-size: 13px;
+    line-height: 1.3;
+    word-break: break-word;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+}
+
+.input-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    pointer-events: auto;
+}
+
+.input-bar input {
+    flex: 1;
+    height: 34px;
+    background: rgba(255,255,255,0.1);
+    border: none;
+    border-radius: 17px;
+    padding: 0 14px;
+    color: #fff;
+    font-size: 12px;
+    outline: none;
+}
+
+.input-bar input::placeholder { color: rgba(255,255,255,0.35); }
+.input-bar input:focus { background: rgba(255,255,255,0.15); }
+
+.send-btn {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #ff1e1e, #ff4757);
+    border: none;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.send-btn:active { transform: scale(0.9); }
+
+.typing-indicator {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 10px 4px;
+    pointer-events: none;
+}
+
+.typing-indicator.show { display: flex; }
+
+.typing-indicator .dots { display: flex; gap: 2px; }
+
+.typing-indicator .dots span {
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.4);
+    animation: typingBounce 1.2s infinite;
+}
+
+.typing-indicator .dots span:nth-child(2) { animation-delay: 0.15s; }
+.typing-indicator .dots span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes typingBounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.3; }
+    30% { transform: translateY(-3px); opacity: 1; }
+}
+
+.typing-indicator .typing-text {
+    color: rgba(255,255,255,0.35);
+    font-size: 10px;
+}
+
+.popup-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0);
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1), background 0.5s ease, backdrop-filter 0.5s ease;
+}
+
+.popup-overlay.show {
+    display: flex;
+    opacity: 1;
+    background: rgba(0,0,0,0.65);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.popup-box {
+    background: linear-gradient(160deg, rgba(20,20,40,0.92), rgba(30,15,35,0.95));
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 28px;
+    padding: 0;
+    max-width: 340px;
+    width: 100%;
+    text-align: center;
+    opacity: 0;
+    transform: scale(0.75) translateY(40px);
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.06) inset, 0 30px 80px rgba(0,0,0,0.5);
+}
+
+.popup-overlay.show .popup-box {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+}
+
+.popup-box::before {
+    content: '';
+    position: absolute;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: conic-gradient(from 0deg, transparent, rgba(255,30,30,0.08), transparent, rgba(255,60,120,0.06), transparent);
+    animation: rotateGlow 6s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes rotateGlow {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.popup-box::after {
+    content: '';
+    position: absolute;
+    top: 1px; left: 1px; right: 1px; bottom: 1px;
+    border-radius: 27px;
+    background: linear-gradient(160deg, rgba(20,20,40,0.98), rgba(30,15,35,0.99));
+    z-index: 0;
+    pointer-events: none;
+}
+
+.popup-box > * {
+    position: relative;
+    z-index: 1;
+}
+
+.popup-top {
+    padding: 32px 28px 0;
+    position: relative;
+}
+
+.popup-glow-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(40px);
+    pointer-events: none;
+    animation: orbFloat 4s ease-in-out infinite;
+}
+
+.popup-glow-orb.orb-1 {
+    width: 120px; height: 120px;
+    background: radial-gradient(circle, rgba(255,30,30,0.2), transparent 70%);
+    top: -20px; right: -10px;
+    animation-delay: 0s;
+}
+
+.popup-glow-orb.orb-2 {
+    width: 80px; height: 80px;
+    background: radial-gradient(circle, rgba(255,100,150,0.15), transparent 70%);
+    top: 20px; left: -15px;
+    animation-delay: -2s;
+}
+
+@keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(8px, -6px) scale(1.15); }
+}
+
+.popup-avatar-wrap {
+    width: 80px; height: 80px;
+    margin: 0 auto 16px;
+    position: relative;
+}
+
+.popup-avatar-ring {
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #ff1e1e, #ff6b6b, #ff1e1e, #ff6b6b, #ff1e1e);
+    animation: ringRotate 3s linear infinite;
+    opacity: 0;
+}
+
+.popup-overlay.show .popup-avatar-ring {
+    animation: ringRotate 3s linear infinite, fadeInScale 0.5s ease 0.2s forwards;
+}
+
+@keyframes ringRotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+@keyframes fadeInScale {
+    from { opacity: 0; transform: scale(0.8); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.popup-avatar-img {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid rgba(20,20,40,0.9);
+    position: relative;
+    z-index: 1;
+    opacity: 0;
+}
+
+.popup-overlay.show .popup-avatar-img {
+    animation: fadeInScale 0.5s ease 0.3s forwards;
+}
+
+.popup-live-tag {
+    position: absolute;
+    bottom: -2px; left: 50%;
+    transform: translateX(-50%);
+    background: #ff1e1e;
+    color: #fff;
+    font-size: 8px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 6px;
+    letter-spacing: 1px;
+    z-index: 2;
+    white-space: nowrap;
+    opacity: 0;
+}
+
+.popup-overlay.show .popup-live-tag {
+    animation: fadeInScale 0.4s ease 0.5s forwards;
+}
+
+.popup-viewers-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 20px;
+    padding: 4px 12px;
+    margin-bottom: 18px;
+    opacity: 0;
+}
+
+.popup-overlay.show .popup-viewers-live {
+    animation: textSlideUp 0.5s ease 0.35s forwards;
+}
+
+.popup-viewers-live .live-dot-sm {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #ff1e1e;
+    animation: pulse 1.5s infinite;
+}
+
+.popup-viewers-live span {
+    color: rgba(255,255,255,0.6);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.popup-viewers-live strong {
+    color: #ff6b6b;
+    font-size: 11px;
+}
+
+.popup-content {
+    padding: 0 28px 28px;
+}
+
+.popup-title {
+    color: #fff;
+    font-size: 20px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    letter-spacing: -0.3px;
+    line-height: 1.25;
+    opacity: 0;
+}
+
+.popup-title .highlight {
+    background: linear-gradient(135deg, #ff6b6b, #ff8e8e);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.popup-overlay.show .popup-title {
+    animation: textSlideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.4s forwards;
+}
+
+.popup-desc {
+    color: rgba(255,255,255,0.4);
+    font-size: 12.5px;
+    line-height: 1.6;
+    margin-bottom: 24px;
+    opacity: 0;
+}
+
+.popup-overlay.show .popup-desc {
+    animation: textSlideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.5s forwards;
+}
+
+@keyframes textSlideUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.popup-btn {
+    display: block;
+    width: 100%;
+    padding: 15px;
+    border-radius: 16px;
+    border: none;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity: 0;
+    transform: translateY(14px);
+    position: relative;
+    overflow: hidden;
+    letter-spacing: 0.3px;
+}
+
+.popup-overlay.show .popup-btn {
+    animation: btnReveal 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.6s forwards;
+}
+
+@keyframes btnReveal {
+    from { opacity: 0; transform: translateY(14px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.popup-btn:active { transform: scale(0.96) !important; }
+
+.popup-btn.primary {
+    background: linear-gradient(135deg, #ff1e1e, #ff4757, #ff6b6b);
+    background-size: 200% 200%;
+    animation: btnReveal 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.6s forwards, btnGradient 3s ease infinite;
+    color: #fff;
+    box-shadow: 0 6px 24px rgba(255,30,30,0.35), 0 0 0 1px rgba(255,255,255,0.15) inset;
+}
+
+@keyframes btnGradient {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+}
+
+.popup-btn.primary::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #ff1e1e, #ff6b6b, #ff8e57, #ff1e1e);
+    background-size: 300% 300%;
+    animation: borderGlow 2.5s ease infinite;
+    z-index: -1;
+    opacity: 0.5;
+    filter: blur(6px);
+}
+
+@keyframes borderGlow {
+    0%, 100% { background-position: 0% 50%; opacity: 0.3; }
+    50% { background-position: 100% 50%; opacity: 0.6; }
+}
+
+.popup-btn.primary::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+    animation: btnShimmer 2s ease-in-out infinite;
+    animation-delay: 1.2s;
+}
+
+@keyframes btnShimmer {
+    0% { left: -100%; }
+    40%, 100% { left: 100%; }
+}
+
+.popup-btn.primary:hover {
+    box-shadow: 0 10px 36px rgba(255,30,30,0.5), 0 0 0 1px rgba(255,255,255,0.2) inset;
+    transform: translateY(-1px);
+}
+
+.popup-trust {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 14px;
+    opacity: 0;
+}
+
+.popup-overlay.show .popup-trust {
+    animation: textSlideUp 0.4s ease 0.8s forwards;
+}
+
+.popup-trust span {
+    color: rgba(255,255,255,0.25);
+    font-size: 10px;
+}
+
+.popup-trust .lock-sm {
+    font-size: 9px;
+    opacity: 0.4;
+}
+
+.popup-counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255,30,30,0.1);
+    border: 1px solid rgba(255,30,30,0.15);
+    border-radius: 8px;
+    padding: 5px 12px;
+    margin-bottom: 20px;
+    opacity: 0;
+}
+
+.popup-overlay.show .popup-counter {
+    animation: counterPulse 0.5s ease 0.45s forwards;
+}
+
+@keyframes counterPulse {
+    0% { opacity: 0; transform: scale(0.9); }
+    60% { opacity: 1; transform: scale(1.05); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+.popup-counter .counter-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: #ff1e1e;
+    animation: pulse 1.2s infinite;
+}
+
+.popup-counter span {
+    color: rgba(255,255,255,0.5);
+    font-size: 11px;
+}
+
+.popup-counter strong {
+    color: #ff6b6b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(1.4); }
+}
+
+.popup-stars {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+}
+
+.popup-star {
+    position: absolute;
+    width: 2px; height: 2px;
+    background: rgba(255,255,255,0.4);
+    border-radius: 50%;
+    animation: starTwinkle 2s ease-in-out infinite;
+}
+
+@keyframes starTwinkle {
+    0%, 100% { opacity: 0; transform: scale(0.5); }
+    50% { opacity: 1; transform: scale(1.2); }
+}
+
+@media (min-width: 768px) {
+    .side-buttons {
+        right: 16px;
+        bottom: 120px;
+        gap: 16px;
+    }
+
+    .side-btn .icon-circle {
+        width: 46px; height: 46px;
+        font-size: 20px;
+    }
+
+    .top-bar { padding: 16px 20px; }
+    .host-name { font-size: 14px; }
+    .comment-text { font-size: 14px; }
+}
+
+@media (min-width: 1024px) {
+    body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0a0a0a;
+    }
+
+    .video-area {
+        width: 400px;
+        height: min(88vh, 820px);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 20px 80px rgba(0,0,0,0.7);
+    }
+
+    .video-overlay { border-radius: 20px; }
+
+    .comments-area {
+        position: absolute;
+        max-height: none;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        border-radius: 0 0 20px 20px;
+    }
+
+    .comments-list {
+        height: 200px;
+        justify-content: flex-start;
+        padding-top: 8px;
+    }
+
+    .input-bar { padding-bottom: 10px; }
+
+    .side-buttons {
+        right: 12px;
+        bottom: 240px;
+    }
+
+    .popup-box { max-width: 380px; }
+    .popup-top { padding: 36px 32px 0; }
+    .popup-content { padding: 0 32px 32px; }
+}
+</style>
+</head>
+<body>
+
+<div class="video-area">
+    <video autoplay muted loop playsinline>
+        <source src="6.mp4" type="video/mp4">
+    </video>
+    <div class="video-overlay"></div>
+
+    <div class="top-bar">
+        <div class="top-left">
+            <div class="avatar-ring">
+                <img src="bg1.jpg" alt="Host" onerror="this.parentElement.innerHTML='<div style=&quot;width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#ff1e1e,#ff4757);display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:800&quot;>D</div>'">
+            </div>
+            <div class="host-info">
+                <span class="host-name" data-i18n="hostName">direck_live</span>
+                <span class="host-followers" data-i18n="followers">24.3K followers</span>
+            </div>
+        </div>
+        <div class="top-right">
+            <div class="live-badge">
+                <span class="live-dot"></span>
+                <span class="live-text">LIVE</span>
+            </div>
+            <div class="viewer-badge">
+                <span>&#128065;</span>
+                <span id="viewer-count">1,247</span>
+            </div>
+            <button class="close-btn">&times;</button>
+        </div>
+    </div>
+
+    <div class="join-notification" id="join-notification">
+        <div class="join-avatar" id="join-avatar"></div>
+        <div class="join-text"><strong id="join-name">Fajar</strong> <span data-i18n="joined">joined</span></div>
+    </div>
+
+    <div class="side-buttons">
+        <div class="side-btn" id="btn-like" onclick="triggerLike()">
+            <div class="icon-circle" id="like-icon">&#10084;</div>
+            <span class="btn-label" id="like-count">32.1K</span>
+        </div>
+        <div class="side-btn">
+            <div class="icon-circle">&#128172;</div>
+            <span class="btn-label" data-i18n="chat">Chat</span>
+        </div>
+        <div class="side-btn" id="btn-gift" onclick="triggerGift()">
+            <div class="icon-circle">&#127873;</div>
+            <span class="btn-label" data-i18n="gift">Gift</span>
+        </div>
+        <div class="side-btn">
+            <div class="icon-circle">&#8943;</div>
+            <span class="btn-label" data-i18n="more">More</span>
+        </div>
+    </div>
+
+    <div class="comments-area">
+        <div class="typing-indicator" id="typing-indicator">
+            <div class="dots"><span></span><span></span><span></span></div>
+            <span class="typing-text" data-i18n="typing">someone is typing...</span>
+        </div>
+        <div class="comments-list" id="comments-list"></div>
+        <div class="input-bar">
+            <input type="text" id="comment-input" data-i18n-placeholder="placeholder" placeholder="Say something..." autocomplete="off">
+            <button class="send-btn" onclick="sendUserComment()">&#10148;</button>
+        </div>
+    </div>
+</div>
+
+<div class="popup-overlay" id="popup-overlay">
+    <div class="popup-box">
+        <div class="popup-stars">
+            <div class="popup-star" style="top:8%;left:15%;animation-delay:0s"></div>
+            <div class="popup-star" style="top:12%;left:78%;animation-delay:0.4s"></div>
+            <div class="popup-star" style="top:25%;left:60%;animation-delay:0.8s"></div>
+            <div class="popup-star" style="top:40%;left:22%;animation-delay:1.2s"></div>
+            <div class="popup-star" style="top:55%;left:85%;animation-delay:0.6s"></div>
+            <div class="popup-star" style="top:70%;left:35%;animation-delay:1.0s"></div>
+            <div class="popup-star" style="top:82%;left:70%;animation-delay:1.5s"></div>
+            <div class="popup-star" style="top:90%;left:10%;animation-delay:0.2s"></div>
+            <div class="popup-star" style="top:35%;left:92%;animation-delay:1.8s"></div>
+            <div class="popup-star" style="top:65%;left:50%;animation-delay:0.3s"></div>
+        </div>
+        <div class="popup-glow-orb orb-1"></div>
+        <div class="popup-glow-orb orb-2"></div>
+        <div class="popup-top">
+            <div class="popup-avatar-wrap">
+                <div class="popup-avatar-ring"></div>
+                <img src="bg1.jpg" class="popup-avatar-img">
+                <div class="popup-live-tag">LIVE</div>
+            </div>
+            <div class="popup-viewers-live">
+                <div class="live-dot-sm"></div>
+                <span id="popup-viewer-count">2.4K</span>
+                <span data-i18n="liveViewers">menonton sekarang</span>
+            </div>
+            <div class="popup-counter">
+                <div class="counter-dot"></div>
+                <span data-i18n="spotsLeft">Tersisa</span>
+                <strong id="popup-spots">3</strong>
+                <span data-i18n="spotsLeft2">slot gratis</span>
+            </div>
+        </div>
+        <div class="popup-content">
+            <div class="popup-title" data-i18n="popupTitle">Akses <span class="highlight">Live Gratis</span></div>
+            <div class="popup-desc" data-i18n="popupDesc">Kamu adalah salah satu dari sedikit orang yang dipilih untuk menonton live eksklusif saya secara gratis. Akses ini terbatas dan tidak akan bertahan lama.</div>
+            <button class="popup-btn primary" data-i18n="popupBtn" onclick="handleRedirect()">Buka Akses Sekarang</button>
+            <div class="popup-trust">
+                <span class="lock-sm">&#128274;</span>
+                <span data-i18n="popupTrust">Aman &amp; Privat</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var LANG_DATA = {
+        id: {
+            hostName: 'Ayu Lestari',
+            followers: '24,3K pengikut',
+            joined: 'bergabung',
+            chat: 'Obrolan',
+            gift: 'Hadiah',
+            more: 'Lainnya',
+            typing: 'seseorang sedang mengetik...',
+            placeholder: 'Kirim komentar...',
+            popupTitle: 'Akses <span class="highlight">Live Gratis</span>',
+            popupDesc: 'Kamu adalah salah satu dari sedikit orang yang dipilih untuk menonton live eksklusif saya secara gratis. Akses ini terbatas dan tidak akan bertahan lama.',
+            popupBtn: 'Buka Akses Sekarang',
+            liveViewers: 'menonton sekarang',
+            spotsLeft: 'Tersisa',
+            spotsLeft2: 'slot gratis',
+            popupTrust: 'Aman & Privat',
+            you: 'Anda',
+            names: ['Andi','Budi','Citra','Dewi','Eka','Fajar','Gita','Hadi','Intan','Joko','Kiki','Luna','Maya','Nanda','Omar','Putri','Rian','Sari','Tono','Ulia','Vina','Wawan','Yoga','Zara','Raka','Nisa','Dimas','Salsa','Arif','Lestari'],
+            comments: ['Halo semua!','Keren banget!','Asik asik!','Semangat terus!','Baru join nih','Suka kontennya','Next live kapan?','Rame banget!','Hello from Jakarta!','Mantap jiwa!','Auto subscribe','Lucu banget wkwk','Tiap hari nonton','Baru pertama join','Add me!','Kocak wkwk','Bener banget','Gas terus!','Lagi dimana?','Keren abis','Gue juga mau','Shoutout dong!','Collab yuk','Seru wkwk','Love from Bandung','Apa kabar?','Rame pol nih','Paling suka ini','LOL','Next event kapan?','Salam Surabaya','Makin kece','Wuih keren','Hype banget!']
+        },
+        en: {
+            hostName: 'Sophie Grace',
+            followers: '24.3K followers',
+            joined: 'joined',
+            chat: 'Chat',
+            gift: 'Gift',
+            more: 'More',
+            typing: 'someone is typing...',
+            placeholder: 'Say something...',
+            popupTitle: 'Free <span class="highlight">Live Access</span>',
+            popupDesc: 'You are one of the few lucky people chosen to watch my exclusive live stream for free. This access is limited and won\'t last long.',
+            popupBtn: 'Unlock Access Now',
+            liveViewers: 'watching now',
+            spotsLeft: 'Only',
+            spotsLeft2: 'spots left',
+            popupTrust: 'Safe & Private',
+            you: 'You',
+            names: ['John','Mike','Sarah','Emma','James','Olivia','Liam','Sophia','Noah','Ava','William','Isabella','Ethan','Mia','Mason','Charlotte','Lucas','Amelia','Aiden','Harper','Elijah','Evelyn','Daniel','Luna','Matthew','Aria','David','Chloe','Joseph','Grace'],
+            comments: ['Hello everyone!','So cool!','Love it!','Keep going!','Just joined','Love the content','Next live when?','So crowded!','Hey from Texas!','Amazing!','Auto sub','So funny lol','Watching every day','First time here','Add me!','Hilarious','Totally agree','Let\'s go!','Where are you?','Awesome!','Me too!','Shoutout please!','Let\'s collab','So fun','Love from NYC','How are you?','Wild in here','My fave','LOL','Next event when?','Greetings from LA','Looking good','Wow amazing','Hype train!']
+        },
+        ms: {
+            hostName: 'Aisyah Putri',
+            followers: '24.3K pengikut',
+            joined: 'menyertai',
+            chat: 'Sembang',
+            gift: 'Hadiah',
+            more: 'Lagi',
+            typing: 'seseorang sedang menaip...',
+            placeholder: 'Hantar mesej...',
+            popupTitle: 'Akses <span class="highlight">Live Percuma</span>',
+            popupDesc: 'Anda adalah antara segelintir orang yang dipilih untuk menonton live eksklusif saya secara percuma. Akses ini terhad dan tidak akan lama.',
+            popupBtn: 'Buka Akses Sekarang',
+            liveViewers: 'menonton sekarang',
+            spotsLeft: 'Tinggal',
+            spotsLeft2: 'slot percuma',
+            popupTrust: 'Selamat & Privat',
+            you: 'Anda',
+            names: ['Amir','Siti','Aisha','Rizal','Nurul','Farah','Haziq','Aina','Imran','Nabil','Syafiq','Dina','Azman','Mira','Rafiq','Alya','Hakim','Yasmin','Faisal','Nadia','Khalil','Sara','Irfan','Lina','Danial','Nur','Afiq','Maya','Rizwan','Amani'],
+            comments: ['Hai semua!','Best gila!','Best best!','Teruskan!','Baru join','Suka sangat','Next live bila?','Meriah gila!','Hello from KL!','Mantap!','Auto sub','Kelakar gila','Tengok tiap hari','Pertama kali join','Add me!','Klawak ah','Betul tu','Jom!','Kat mana?','Hebat!','Saya pun mahu','Shoutout dong!','Collab jom!','Best ah','Love from Penang','Apa khabar?','Meriah sangat','Paling suka','LOL','Next event bila?','Salam Johor','Nampak okay','Wah best','Hype ah!']
+        },
+        tl: {
+            hostName: 'Maria Clara',
+            followers: '24.3K followers',
+            joined: 'sumali',
+            chat: 'Chat',
+            gift: 'Regalo',
+            more: 'Paano pa',
+            typing: 'may nagta-type...',
+            placeholder: 'Mag-type ng mensahe...',
+            popupTitle: 'Libreng <span class="highlight">Access sa Live</span>',
+            popupDesc: 'Ikaw ang isa sa mga pinalad na mapanood ang aking exclusive live nang libre. Limitado ang access na ito at hindi tatagal!',
+            popupBtn: 'I-unlock Na',
+            liveViewers: 'nanonood ngayon',
+            spotsLeft: 'May natitira',
+            spotsLeft2: 'libreng slot',
+            popupTrust: 'Ligtas & Pribado',
+            you: 'Ikaw',
+            names: ['Juan','Maria','Jose','Ana','Pedro','Rose','Mark','Jenny','Carlo','Grace','Brian','Joy','Ronald','Liza','Dennis','Mae','Patrick','Cathy','Alvin','Bella','Ramon','Tina','Eduard','Ning','Leo','Chel','Jun','Bea','Sam','Iris'],
+            comments: ['Hello sa lahat!','Ang galing!','Nice nice!','Sige lang!','Bago lang','Gusto ko to','Next live kelan?','Ang dami!','Hello from Manila!','Grabe!','Auto sub','Nakakatawa','Nanonood araw araw','Unang beses ko','Add me!','Ang funny','Tama nga','Tara!','Nasaan ka?','Ang cool!','Gusto ko rin','Shoutout naman!','Collab tayo','Ang saya','Love from Cebu','Kamusta ka?','Ang rito','Fav ko to','LOL','Next event kelan?','Kumusta from Davao','Ayos ah','Grabe ang galing','Saya nito!']
+        },
+        th: {
+            hostName: 'นารี ศรี',
+            followers: '24.3K ผู้ติดตาม',
+            joined: 'เข้าร่วม',
+            chat: 'แชท',
+            gift: 'ของขวัญ',
+            more: 'เพิ่มเติม',
+            typing: 'มีคนกำลังพิมพ์...',
+            placeholder: 'พิมพ์ข้อความ...',
+            popupTitle: 'เข้าชม<span class="highlight">ไลฟ์ฟรี</span>',
+            popupDesc: 'คุณเป็นหนึ่งในไม่กี่คนที่โชคดีได้รับเลือกให้ชมไลฟ์สุดพิเศษของฉันฟรี การเข้าถึงนี้มีจำกัดและจะไม่คงอยู่นาน!',
+            popupBtn: 'ปลดล็อคตอนนี้',
+            liveViewers: 'กำลังดูอยู่',
+            spotsLeft: 'เหลือเพียง',
+            spotsLeft2: 'ที่ว่างฟรี',
+            popupTrust: 'ปลอดภัย & เป็นส่วนตัว',
+            you: 'คุณ',
+            names: ['สมชาย','สมหญิง','วิชัย','พิมพ์','สุรชัย','นภา','มณี','วรรณ','ภาณุ','นิตยา','กมล','จินดา','ปราณี','สุรศักดิ์','กาญจนา','ประสิทธิ์','พัชรา','บุญมี','สิริ','อุบล','ประเสริฐ','สมบัติ','รัตนา','เสน่ห์','ทองดี','บัวผัน','ชัยวัฒน์','นารี','พงศ์','ดวงใจ'],
+            comments: ['สวัสดีทุกคน!','เจ๋งมาก!','ชอบเลย!','สู้ๆ!','เพิ่งเข้ามา','ชอบคอนเทนต์','Live หน้าเมื่อไหร่?','คนเยอะจัง!','สวัสดีจากกรุงเทพ!','ยอดเยี่ยม!','Follow แล้ว','ตลกมาก','ดูทุกวัน','ครั้งแรกเลย','Add ด้วย!','ฮาเลย','เห็นด้วย','ไปเลย!','อยู่ไหน?','สุดยอด!','我也想','ขอ shoutout ด้วย!','Collab กัน','สนุกจัง','Love from ภูเก็ต','สบายดีไหม?','คนเยอะสุดๆ','ชอบที่สุด','555','Next event เมื่อไหร่?','สวัสดีจากเชียงใหม่','ดูดีมาก','ว้าว เจ๋ง','Hype มาก!']
+        },
+        vi: {
+            hostName: 'Mai Phương',
+            followers: '24.3K người theo dõi',
+            joined: 'đã tham gia',
+            chat: 'Trò chuyện',
+            gift: 'Quà tặng',
+            more: 'Thêm',
+            typing: 'đang có người nhập...',
+            placeholder: 'Nhập bình luận...',
+            popupTitle: 'Xem <span class="highlight">Live Miễn Phí</span>',
+            popupDesc: 'Bạn là một trong số ít người may mắn được chọn xem live độc quyền của tôi miễn phí. Quyền truy cập có giới hạn và sẽ không kéo dài!',
+            popupBtn: 'Mở Khóa Ngay',
+            liveViewers: 'đang xem',
+            spotsLeft: 'Chỉ còn',
+            spotsLeft2: 'chỗ miễn phí',
+            popupTrust: 'An toàn & Riêng tư',
+            you: 'Bạn',
+            names: ['Minh','Lan','Hùng','Hoa','Tùng','Mai','Nam','Thu','Dũng','Linh','Sơn','Hương','Khoa','Nga','Tuấn','Phượng','Thắng','Diệu','Trí','Vân','Hải','Ngọc','Đức','Oanh','Thành','Bích','Quân','Yến','Kiên','Trang'],
+            comments: ['Xin chào mọi người!','Hay quá!','Tuyệt vời!','Cố lên!','Vừa mới vào','Thích nội dung','Live tiếp khi nào?','Đông quá!','Xin chào từ Hà Nội!','Tuyệt!','Follow luôn','Buồn cười quá','Xem mỗi ngày','Lần đầu vào','Add mình!','Hài quá','Đúng rồi','Đi thôi!','Bạn ở đâu?','Siêu hay!','Mình cũng muốn','Shoutout nha!','Collab nhé','Vui quá','Love from Sài Gòn','Bạn khỏe không?','Rất đông','Thích nhất','LOL','Event tiếp khi nào?','Xin chào từ Đà Nẵng','Trông hay quá','Wow tuyệt','Hype cực!']
+        },
+        zh: {
+            hostName: '林小美',
+            followers: '24.3K 粉丝',
+            joined: '加入了',
+            chat: '聊天',
+            gift: '礼物',
+            more: '更多',
+            typing: '有人正在输入...',
+            placeholder: '发送评论...',
+            popupTitle: '免费观看<span class="highlight">直播</span>',
+            popupDesc: '你是少数被选中免费观看我独家直播的人之一。名额有限，即将截止！',
+            popupBtn: '立即解锁',
+            liveViewers: '正在观看',
+            spotsLeft: '仅剩',
+            spotsLeft2: '个免费名额',
+            popupTrust: '安全 & 私密',
+            you: '你',
+            names: ['小明','小红','小刚','小丽','大伟','芳芳','志强','美玲','建国','秀英','文杰','雅琴','浩然','晓燕','天佑','雪梅','俊杰','静怡','伟强','丽华','志远','慧敏','国强','淑芬','明辉','秋月','永昌','春花','学文','凤英'],
+            comments: ['大家好！','太酷了！','喜欢喜欢！','加油！','刚来','喜欢这内容','下次直播什么时候？','好多人！','大家好来自北京！','太棒了！','关注了','好搞笑','每天都看','第一次来','加我！','笑死了','说得对','走起！','你在哪？','超赞！','我也想要','求 shoutout','合作一下','好开心','Love from 上海','你好吗？','人超多','最喜欢','哈哈','下次活动什么时候？','大家好来自广州','看起来不错','哇好厉害','嗨起来！']
+        },
+        ja: {
+            hostName: '佐藤 美咲',
+            followers: '24.3K フォロワー',
+            joined: 'が参加しました',
+            chat: 'チャット',
+            gift: 'ギフト',
+            more: 'もっと',
+            typing: '入力中...',
+            placeholder: 'コメントを送信...',
+            popupTitle: 'ライブ<span class="highlight">無料視聴</span>',
+            popupDesc: 'あなたは私の限定ライブを無料で視聴できる数少ないラッキーな方です。アクセス枠は限られています。今すぐ解放を！',
+            popupBtn: '今すぐ解除する',
+            liveViewers: '視聴中',
+            spotsLeft: '残りわずか',
+            spotsLeft2: '枠無料',
+            popupTrust: '安全 & プライベート',
+            you: 'あなた',
+            names: ['太郎','花子','一郎','由美','健太','めぐみ','翔太','真由','大輔','麻衣','拓海','さくら','悠太','彩花','蓮','愛','拓也','美咲','龍','結菜','航','陽菜','涼太','楓','颯','凛','匠','芽依','蓮','葵'],
+            comments: ['みなさんこんにちは！','かっこいい！','いいね！','頑張って！','初めまして','コンテンツ最高','次いつ？','すごい人！','東京からこんにちは！','素晴らしい！','フォローした','面白い','毎日見てる','初めて','友達追加！','笑','そうそう','行こう！','どこ？','最高！','僕も','シャウトアウト！','コラボしよう','楽しい','大阪からこんにちは','元気？','すごい人気','一番好き','笑','次いつ？','福岡からこんにちは','いい感じ','わあすごい','盛り上がれ！']
+        },
+        ko: {
+            hostName: '김예진',
+            followers: '24.3K 팔로워',
+            joined: '님이 참여했습니다',
+            chat: '채팅',
+            gift: '선물',
+            more: '더보기',
+            typing: '입력 중...',
+            placeholder: '댓글을 남겨주세요...',
+            popupTitle: '라이브 <span class="highlight">무료 시청</span>',
+            popupDesc: '제 독점 라이브를 무료로 시청할 수 있는 소수의 행운아 중 한 명입니다. 접근이 제한적이며 오래 가지 않습니다!',
+            popupBtn: '지금 바로 접속',
+            liveViewers: '시청 중',
+            spotsLeft: '단',
+            spotsLeft2: '무료 좌석',
+            popupTrust: '안전 & 프라이빗',
+            you: '나',
+            names: ['민수','지영','현우','수진','준호','미라','지훈','예린','성민','하은','도윤','서연','건우','지우','시우','윤서','현석','수빈','태현','은채','재원','다은','민호','주은','이안','하율','윤호','서진','예준','지아'],
+            comments: ['여러분 안녕하세요!','대박!','좋아요!','화이팅!','방금 왔어요','콘텐츠 최고','다음 라이브 언제?','사람 많다!','서울에서 안녕!','멋져요!','팔로우 완료','웃겨','매일 봐요','처음 와요','친구 추가!','ㅋㅋ','그래 그래','가자!','어디?','최고!','저도 하고 싶어요','샤우트아웃!','콜라보 합시다','재밌다','부산에서 안녕','어떻게 지내요','인기 많다','가장 좋아요','ㅋㅋ','다음 이벤트 언제?','인천에서 안녕','좋아 보여','와 대박','신나세요!']
+        },
+        ar: {
+            hostName: 'فاطمة الزهراء',
+            followers: '24.3K متابع',
+            joined: 'انضم',
+            chat: 'محادثة',
+            gift: 'هدية',
+            more: 'المزيد',
+            typing: 'شخص ما يكتب...',
+            placeholder: 'اكتب تعليقاً...',
+            popupTitle: 'مشاهدة <span class="highlight">البث المباشر مجاناً</span>',
+            popupDesc: 'أنت أحد القلائل المحظوظين المختارين لمشاهدة بثي المباشر الحصري مجاناً. الوصول محدود ولن يدوم طويلاً!',
+            popupBtn: 'فتح الوصول الآن',
+            liveViewers: 'يشاهدون الآن',
+            spotsLeft: 'بقي',
+            spotsLeft2: 'مقاعد مجانية',
+            popupTrust: 'آمن & خاص',
+            you: 'أنت',
+            names: ['محمد','فاطمة','أحمد','خديجة','علي','مريم','حسن','فريد','عمر','سارة','يوسف','نورة','إبراهيم','هدى','عثمان','لينا','خالد','ريم','ياسر','دانا','طارق','جنى','سامي','بثينة','ماجد','منى','وليد','هداف','سليم','آية'],
+            comments: ['مرحبا بالجميع!','رائع جدا!','احلى شي!',' كمّلوا!','刚 joining','أحب المحتوى','متى البث القادم؟','الناس كتير!','مرحبا من الرياض!','ممتاز!','اشتراك تلقائي','مضحك','أشوف كل يوم','أول مرة','أضيفني!','هاها','صحيح','يلا!','وين أنت؟','حيل حلو!','أنا كمان','شوت أوت!','نتعاون','مضيع','حب من جدة','كيف حالكم؟','الناس كتير','أحلى شي','ههه','متى الحدث الجاي','تحيات من دبي','يطلع حلو','واو','激情四射!']
+        },
+        es: {
+            hostName: 'Isabella Luna',
+            followers: '24.3K seguidores',
+            joined: 'se unió',
+            chat: 'Chat',
+            gift: 'Regalo',
+            more: 'Más',
+            typing: 'alguien está escribiendo...',
+            placeholder: 'Envía un comentario...',
+            popupTitle: 'Acceso <span class="highlight">Live Gratis</span>',
+            popupDesc: 'Eres uno de los pocos afortunados elegidos para ver mi live exclusivo gratis. El acceso es limitado y no durará mucho.',
+            popupBtn: 'Desbloquear Acceso',
+            liveViewers: 'mirando ahora',
+            spotsLeft: 'Solo quedan',
+            spotsLeft2: 'plazas gratis',
+            popupTrust: 'Seguro & Privado',
+            you: 'Tú',
+            names: ['Carlos','María','Pedro','Ana','Luis','Laura','Miguel','Sofía','Diego','Valentina','Jorge','Camila','Andrés','Lucía','Roberto','Elena','Fernando','Paula','Martín','Isabella','Pablo','Daniela','Sergio','Martina','Alejandro','Gabriela','Adrián','Victoria','Raúl','Angélica'],
+            comments: ['¡Hola a todos!','¡Qué genial!','¡Me encanta!','¡Sigue así!','Acabo de llegar','Me gusta el contenido','¿Cuándo el próximo live?','¡Hay mucha gente!','¡Hola desde Madrid!','¡Increíble!','Suscripción automática','¡Qué divertido','Miro todos los días','Primera vez aquí','¡Agrégame!','Jajaja','Totalmente de acuerdo','¡Vamos!','¿Dónde estás?','¡Genial!','Yo también','¡Saludo!','Colaboremos','Qué divertido','Amor desde México','¿Cómo estás?','Está lleno','Mi favorito','Jaja','¿Próximo evento cuándo?','Saludos desde Buenos Aires','Se ve bien','Wow increíble','¡Emoción!']
+        },
+        pt: {
+            hostName: 'Lorena Silva',
+            followers: '24.3K seguidores',
+            joined: 'entrou',
+            chat: 'Chat',
+            gift: 'Presente',
+            more: 'Mais',
+            typing: 'alguém está digitando...',
+            placeholder: 'Envie um comentário...',
+            popupTitle: 'Acesso <span class="highlight">Live Grátis</span>',
+            popupDesc: 'Você é um dos poucos sortudos escolhidos para assistir meu live exclusivo grátis. O acesso é limitado e não vai durar!',
+            popupBtn: 'Desbloquear Acesso',
+            liveViewers: 'assistindo agora',
+            spotsLeft: 'Restam apenas',
+            spotsLeft2: 'vagas grátis',
+            popupTrust: 'Seguro & Privado',
+            you: 'Você',
+            names: ['João','Maria','Pedro','Ana','Lucas','Julia','Gabriel','Laura','Matheus','Camila','Rafael','Mariana','Felipe','Beatriz','Bruno','Larissa','Gustavo','Amanda','Leonardo','Carolina','Thiago','Letícia','Diego','Fernanda','Marcos','Patricia','Vinícius','Isabela','André','Vanessa'],
+            comments: ['Olá pessoal!','Muito legal!','Adorei!','Continue assim!','Acabei de entrar','Gosto do conteúdo','Próximo live quando?','Muita gente!','Olá do Rio!','Incrível!','Inscrição automática','Muito engraçado','Assisto todo dia','Primeira vez aqui','Me adiciona!','Hahaha','Concordo','Bora!','Onde você está?','Demais!','Eu também','Shoutout!','Vamos colar','Muito bom','Amor de São Paulo','Como vai você?','Lotado aqui','Favorito','LOL','Próximo evento quando?','Saudações de Salvador','Tá bom','Uau','Emocionante!']
+        },
+        fr: {
+            hostName: 'Chloé Martin',
+            followers: '24.3K abonnés',
+            joined: 'a rejoint',
+            chat: 'Chat',
+            gift: 'Cadeau',
+            more: 'Plus',
+            typing: 'quelqu\'un écrit...',
+            placeholder: 'Envoyez un commentaire...',
+            popupTitle: 'Accès <span class="highlight">Live Gratuit</span>',
+            popupDesc: 'Vous êtes l\'un des rares chanceux sélectionnés pour regarder mon live exclusif gratuitement. L\'accès est limité et ne durera pas !',
+            popupBtn: 'Débloquer l\'Accès',
+            liveViewers: 'en train de regarder',
+            spotsLeft: 'Il ne reste que',
+            spotsLeft2: 'places gratuites',
+            popupTrust: 'Sécurisé & Privé',
+            you: 'Toi',
+            names: ['Pierre','Marie','Paul','Sophie','Louis','Emma','Jean','Chloé','Lucas','Léa','Hugo','Manon','Gabriel','Inès','Jules','Clara','Alexandre','Alice','Arthur','Juliette','Léo','Camille','Hugo','Élodie','Maxime','Laura','Thomas','Nathan','Julie','Quentin'],
+            comments: ['Salut tout le monde!','Trop bien!','J\'adore!','Continuez!','Je viens d\'arriver','J\'aime le contenu','Prochain live quand?','Il y a du monde!','Salut de Paris!','Génial!','Abonnement auto','Trop drôle','Je regarde tous les jours','Première fois','Ajoutez-moi!','MDR','Tout à fait','Allez!','Où es-tu?','Génial!','Moi aussi','Shoutout!','On collab','Trop fun','Amour de Lyon','Comment vas-tu?','C\'est fou','Mon préféré','Haha','Prochain événement quand?','Salutations de Marseille','Ça a l\'air bien','Wow','Ça buzz!']
+        },
+        de: {
+            hostName: 'Lena Schmidt',
+            followers: '24.3K Follower',
+            joined: 'ist beigetreten',
+            chat: 'Chat',
+            gift: 'Geschenk',
+            more: 'Mehr',
+            typing: 'jemand schreibt...',
+            placeholder: 'Kommentar senden...',
+            popupTitle: 'Kostenloser <span class="highlight">Live-Zugang</span>',
+            popupDesc: 'Du bist einer der wenigen Glücklichen, die mein exklusives Live-Stream kostenlos sehen können. Der Zugang ist begrenzt!',
+            popupBtn: 'Jetzt Zugang Freischalten',
+            liveViewers: 'schauen gerade zu',
+            spotsLeft: 'Nur noch',
+            spotsLeft2: 'freie Plätze',
+            popupTrust: 'Sicher & Privat',
+            you: 'Du',
+            names: ['Hans','Anna','Peter','Maria','Thomas','Sophie','Stefan','Laura','Christian','Lisa','Markus','Sarah','Andreas','Julia','Michael','Anna','Martin','Katharina','Klaus','Lea','Frank','Christine','Jürgen','Sandra','Wolfgang','Nicole','Bernd','Monika','Uwe','Birgit'],
+            comments: ['Hallo zusammen!','Toll!','Super!','Weiter so!','Bin gerade erst hier','Inhalt gefällt mir','Nächster Live wann?','So viele Leute!','Hallo aus Berlin!','Fantastisch!','Auto-Abo','So lustig','Schau jeden Tag','Erstes Mal hier','Füg mich hinzu!','Hahaha','Genau','Los geht\'s!','Wo bist du?','Klasse!','Ich auch','Shoutout!','Kooperieren','Spaß','Grüße aus München','Wie geht\'s?','Voll voll','Mein Favorit','Haha','Nächstes Event wann?','Grüße aus Hamburg','Sieht gut aus','Wow toll','Aufregend!']
+        },
+        ru: {
+            hostName: 'Алина Петрова',
+            followers: '24.3K подписчиков',
+            joined: 'присоединился',
+            chat: 'Чат',
+            gift: 'Подарок',
+            more: 'Ещё',
+            typing: 'кто-то пишет...',
+            placeholder: 'Напишите комментарий...',
+            popupTitle: 'Бесплатный <span class="highlight">доступ к Live</span>',
+            popupDesc: 'Вы один из немногих счастливчиков, выбранных для бесплатного просмотра моего эксклюзивного прямого эфира. Доступ ограничен!',
+            popupBtn: 'Открыть Доступ',
+            liveViewers: 'смотрят сейчас',
+            spotsLeft: 'Осталось',
+            spotsLeft2: 'бесплатных мест',
+            popupTrust: 'Безопасно & Приватно',
+            you: 'Ты',
+            names: ['Александр','Елена','Дмитрий','Анна','Сергей','Мария','Андрей','Ольга','Михаил','Наталья','Алексей','Ирина','Иван','Екатерина','Николай','Татьяна','Владимир','Светлана','Павел','Юлия','Олег','Оксана','Денис','Анжелика','Роман','Дарья','Виктор','Полина','Максим','Ксения'],
+            comments: ['Всем привет!','Круто!','Нравится!','Продолжайте!','Только зашёл','Нравится контент','Следующий стрим когда?','Народу много!','Привет из Москвы!','Здорово!','Автоподписка','Смешно','Смотрю каждый день','Первый раз тут','Добавь меня!','Хаха','Точно','Поехали!','Где ты?','Супер!','Я тоже','Шаутаут!','Коллаб','Весело','Любовь из Питера','Как дела?','Народу море','Мой фаворит','Хаха','Следующее событие когда?','Привет из Казани','Выглядит хорошо','Вау','Эйфория!']
+        },
+        hi: {
+            hostName: 'प्रिया शर्मा',
+            followers: '24.3K फ़ॉलोअर्स',
+            joined: 'शामिल हुआ',
+            chat: 'चैट',
+            gift: 'उपहार',
+            more: 'और',
+            typing: 'कोई टाइप कर रहा है...',
+            placeholder: 'कमेंट भेजें...',
+            popupTitle: 'मुफ्त <span class="highlight">लाइव एक्सेस</span>',
+            popupDesc: 'आप उन कुछ भाग्यशाली लोगों में से हैं जिन्हें मेरा एक्सक्लूसिव लाइव मुफ्त में देखने का मौका मिला है। एक्सेस सीमित है!',
+            popupBtn: 'अभी अनलॉक करें',
+            liveViewers: 'अभी देख रहे हैं',
+            spotsLeft: 'बस बचे',
+            spotsLeft2: 'मुफ्त स्पॉट',
+            popupTrust: 'सुरक्षित & निजी',
+            you: 'आप',
+            names: ['राहुल','प्रिया','अमित','सोनिया','विक्रम','अनीता','अजय','नीतू','संदीप','कविता','रवि','पूजा','मनोज','शिल्पा','अनिल','सुनीता','संजय','रेखा','दीपक','मीरा','राजेश','सुधा','नरेश','कमला','महेश','सीमा','दीपक','रचना','विनोद','आरती'],
+            comments: ['सभी को नमस्ते!','बहुत बढ़िया!','अच्छा लगा!','शाबाश!','अभी आया हूं','कंटेंट अच्छा है','अगला लाइव कब?','बहुत भीड़ है!','दिल्ली से नमस्ते!','शानदार!','ऑटो सब्सक्राइब','बहुत मज़ेदार','रोज़ देखता हूं','पहली बार आया','मुझे जोड़ो!','हाहाहा','बिल्कुल ठीक','चलो!','कहां हो?','बहुत अच्छा!','मैं भी','शाउटआउट!','कोलैब करें','मज़ेदार','मुंबई से प्यार','कैसे हो?','बहुत भीड़','सबसे पसंदीदा','हाहा','अगला इवेंट कब?','लखनऊ से नमस्ते','अच्छा लग रहा','वाह','उत्साहित!']
+        },
+        tr: {
+            hostName: 'Elif Yılmaz',
+            followers: '24.3K takipçi',
+            joined: 'katıldı',
+            chat: 'Sohbet',
+            gift: 'Hediye',
+            more: 'Daha Fazla',
+            typing: 'birisi yazıyor...',
+            placeholder: 'Yorum gönder...',
+            popupTitle: 'Ücretsiz <span class="highlight">Canlı Erişim</span>',
+            popupDesc: 'Özel canlı yayınımı ücretsiz izleyebilecek şanslı sayılı kişiden birisin. Erişim sınırlı ve uzun sürmeyecek!',
+            popupBtn: 'Erişimi Aç',
+            liveViewers: 'şimdi izliyor',
+            spotsLeft: 'Sadece',
+            spotsLeft2: 'ücretsiz yer kaldı',
+            popupTrust: 'Güvenli & Özel',
+            you: 'Sen',
+            names: ['Ali','Ayşe','Mehmet','Fatma','Hasan','Zeynep','Mustafa','Elif','Ömer','Merve','İbrahim','Sena','Yusuf','Büşra','Ahmet','Gamze','Emre','Derya','Kemal','Tuğba','Oğuz','Cemre','Burak','Aslı','Sinan','Pınar','Gökhan','Melis','Tarik','Buse'],
+            comments: ['Herkese merhaba!','Süper!','Harika!','Devam et!','Yeni katıldım','İçerik çok iyi','Bir sonraki canlı ne zaman?','Çok kalabalık!','İstanbul\'dan merhaba!','Mükemmel!','Otomatik abone','Çok komik','Her gün izliyorum','İlk kez buradayım','Beni ekle!','Hahaha','Kesinlikle','Hadi!','Neredesin?','Muhteşem!','Ben de','Shoutout!','Collab yapalım','Çok eğlenceli','İzmir\'den sevgi','Nasılsın?','Çok kalabalık','Favorim','Haha','Bir sonraki etkinlik ne zaman?','Ankara\'dan selam','İyi görünüyor','Vay be','Heyecan verici!']
+        }
+    };
+
+    function detectLanguage() {
+        var lang = (navigator.language || navigator.userLanguage || 'en').substring(0, 2).toLowerCase();
+        return LANG_DATA[lang] ? lang : 'en';
+    }
+
+    var lang = detectLanguage();
+    var T = LANG_DATA[lang];
+
+    document.querySelectorAll('[data-i18n]').forEach(function(el) {
+        var key = el.getAttribute('data-i18n');
+        if (T[key]) {
+            if (key === 'popupTitle') {
+                el.innerHTML = T[key];
+            } else {
+                el.textContent = T[key];
+            }
+        }
+    });
+
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(function(el) {
+        var key = el.getAttribute('data-i18n-placeholder');
+        if (T[key]) el.placeholder = T[key];
+    });
+
+    var commentsList = document.getElementById('comments-list');
+    var commentInput = document.getElementById('comment-input');
+    var typingIndicator = document.getElementById('typing-indicator');
+    var viewerCountEl = document.getElementById('viewer-count');
+    var likeCountEl = document.getElementById('like-count');
+    var joinNotification = document.getElementById('join-notification');
+    var joinName = document.getElementById('join-name');
+    var joinAvatar = document.getElementById('join-avatar');
+    var popupOverlay = document.getElementById('popup-overlay');
+
+    var gifts = ['&#127873;','&#127880;','&#128142;','&#127942;','&#127775;','&#128640;'];
+    var likeCount = 32100;
+    var viewerCount = 1247;
+    var maxVisibleComments = 15;
+
+    function randomFrom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+    function getColorClass() { return 'color-' + Math.floor(Math.random() * 6); }
+
+    function createComment(name, text, isUser) {
+        var div = document.createElement('div');
+        div.className = 'comment';
+        div.innerHTML =
+            '<span class="comment-body">' +
+                '<span class="comment-name ' + (isUser ? 'color-3' : getColorClass()) + '">' +
+                    (isUser ? T.you : name) +
+                '</span>' +
+                '<span class="comment-text">' + text + '</span>' +
+            '</span>';
+        commentsList.appendChild(div);
+        while (commentsList.children.length > maxVisibleComments) {
+            commentsList.removeChild(commentsList.firstChild);
+        }
+        commentsList.scrollTop = commentsList.scrollHeight;
+    }
+
+    function addRandomComment() {
+        createComment(randomFrom(T.names), randomFrom(T.comments), false);
+    }
+
+    function showTyping() {
+        typingIndicator.classList.add('show');
+        setTimeout(function() {
+            typingIndicator.classList.remove('show');
+            addRandomComment();
+        }, 600 + Math.random() * 1000);
+    }
+
+    for (var i = 0; i < 5; i++) {
+        setTimeout(function() { addRandomComment(); }, i * 250);
+    }
+
+    setInterval(function() {
+        if (Math.random() < 0.3) { showTyping(); }
+        else { addRandomComment(); }
+    }, 1800 + Math.random() * 2200);
+
+    setInterval(function() {
+        viewerCount += Math.floor(Math.random() * 11) - 3;
+        viewerCount = Math.max(800, viewerCount);
+        viewerCountEl.textContent = viewerCount.toLocaleString();
+    }, 3000);
+
+    setInterval(function() {
+        likeCount += Math.floor(Math.random() * 5) + 1;
+        likeCountEl.textContent = (likeCount / 1000).toFixed(1) + 'K';
+    }, 2000);
+
+    var avatarImgs = [
+        'https://i.pravatar.cc/60?img=1','https://i.pravatar.cc/60?img=2',
+        'https://i.pravatar.cc/60?img=3','https://i.pravatar.cc/60?img=4',
+        'https://i.pravatar.cc/60?img=5','https://i.pravatar.cc/60?img=6',
+        'https://i.pravatar.cc/60?img=7','https://i.pravatar.cc/60?img=8',
+        'https://i.pravatar.cc/60?img=9','https://i.pravatar.cc/60?img=10'
+    ];
+
+    function showJoinNotification() {
+        joinName.textContent = randomFrom(T.names);
+        joinAvatar.style.backgroundImage = 'url(' + randomFrom(avatarImgs) + ')';
+        joinNotification.classList.add('show');
+        setTimeout(function() { joinNotification.classList.remove('show'); }, 3000);
+    }
+
+    setTimeout(showJoinNotification, 2000);
+    setInterval(function() {
+        if (Math.random() < 0.5) showJoinNotification();
+    }, 6000);
+
+    function spawnHeart() {
+        var heart = document.createElement('div');
+        heart.className = 'floating-heart';
+        heart.innerHTML = randomFrom(['&#10084;','&#129505;','&#128155;','&#128154;','&#128156;']);
+        heart.style.fontSize = (18 + Math.random() * 14) + 'px';
+        heart.style.right = (10 + Math.random() * 35) + 'px';
+        heart.style.bottom = (80 + Math.random() * 80) + 'px';
+        document.querySelector('.video-area').appendChild(heart);
+        setTimeout(function() { heart.remove(); }, 2000);
+    }
+
+    setInterval(function() {
+        if (Math.random() < 0.35) spawnHeart();
+    }, 1200);
+
+    window.triggerLike = function() {
+        likeCount += 1;
+        likeCountEl.textContent = (likeCount / 1000).toFixed(1) + 'K';
+        var likeIcon = document.getElementById('like-icon');
+        likeIcon.classList.add('active');
+        setTimeout(function() { likeIcon.classList.remove('active'); }, 300);
+        for (var h = 0; h < 3; h++) {
+            setTimeout(function() { spawnHeart(); }, h * 150);
+        }
+    };
+
+    window.triggerGift = function() {
+        for (var g = 0; g < 5; g++) {
+            setTimeout(function() {
+                var gift = document.createElement('div');
+                gift.className = 'floating-heart';
+                gift.innerHTML = randomFrom(gifts);
+                gift.style.fontSize = (26 + Math.random() * 12) + 'px';
+                gift.style.right = (10 + Math.random() * 40) + 'px';
+                gift.style.bottom = (60 + Math.random() * 80) + 'px';
+                document.querySelector('.video-area').appendChild(gift);
+                setTimeout(function() { gift.remove(); }, 2200);
+            }, g * 180);
+        }
+    };
+
+    commentInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && commentInput.value.trim()) { sendUserComment(); }
+    });
+
+    window.sendUserComment = function() {
+        var text = commentInput.value.trim();
+        if (!text) return;
+        createComment(T.you, text, true);
+        commentInput.value = '';
+        commentInput.blur();
+    };
+
+    var popupShown = false;
+    var autoDelay = 3000 + Math.random() * 2000;
+    var popupViewerEl = document.getElementById('popup-viewer-count');
+    var popupSpotsEl = document.getElementById('popup-spots');
+    var popupSpotsCount = 3;
+
+    function updatePopupViewer() {
+        if (!popupViewerEl) return;
+        var v = 2200 + Math.floor(Math.random() * 600);
+        popupViewerEl.textContent = (v / 1000).toFixed(1) + 'K';
+    }
+
+    function showPopup() {
+        if (popupShown) return;
+        popupShown = true;
+        clearTimeout(autoTimer);
+        popupOverlay.classList.add('show');
+        updatePopupViewer();
+    }
+
+    var autoTimer = setTimeout(showPopup, autoDelay);
+
+    setInterval(function() {
+        if (popupShown) updatePopupViewer();
+    }, 4000);
+
+    setInterval(function() {
+        if (popupShown && popupSpotsCount > 1) {
+            popupSpotsCount--;
+            if (popupSpotsEl) popupSpotsEl.textContent = popupSpotsCount;
+        }
+    }, 5000);
+
+    document.addEventListener('click', function() { showPopup(); });
+    document.addEventListener('touchstart', function() { showPopup(); });
+
+    window.closePopup = function() {
+        popupOverlay.classList.remove('show');
+        setTimeout(function() {
+            popupShown = false;
+        }, 500);
+    };
+
+    window.handleRedirect = function() {
+        window.location.href = '#';
+    };
+})();
+</script>
+
+</body>
+</html>

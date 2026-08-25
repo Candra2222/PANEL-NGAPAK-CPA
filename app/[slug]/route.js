@@ -156,25 +156,153 @@ ${refresh}
 </html>`;
 }
 
-function spinnerHtml(redirect) {
+const SPINNER_LANG = {
+  id: { searching: 'Mencari pasangan', in: 'di', preparing: 'Menyiapkan profil kamu...' },
+  en: { searching: 'Finding a match', in: 'in', preparing: 'Setting up your profile...' },
+  ms: { searching: 'Mencari pasangan', in: 'di', preparing: 'Menyediakan profil anda...' },
+  tl: { searching: 'Naghahanap ng kapareha', in: 'sa', preparing: 'Inihahanda ang profile mo...' },
+  th: { searching: 'กำลังหาคู่', in: 'ใน', preparing: 'กำลังเตรียมโปรไฟล์ของคุณ...' },
+  vi: { searching: 'Đang tìm match', in: 'ở', preparing: 'Đang chuẩn bị hồ sơ...' },
+  zh: { searching: '正在寻找配对', in: '在', preparing: '正在准备你的资料...' },
+  ja: { searching: 'パートナーを探しています', in: 'で', preparing: 'プロフィールを準備中...' },
+  ko: { searching: '파트너를 찾고 있습니다', in: '에서', preparing: '프로필을 준비 중...' },
+  ar: { searching: 'جاري البحث عن شريك', in: 'في', preparing: 'جاري تجهيز ملفك الشخصي...' },
+  es: { searching: 'Buscando pareja', in: 'en', preparing: 'Preparando tu perfil...' },
+  pt: { searching: 'Procurando parceiro', in: 'em', preparing: 'Preparando seu perfil...' },
+  fr: { searching: 'Recherche de partenaire', in: 'à', preparing: 'Préparation de votre profil...' },
+  de: { searching: 'Suche Partner', in: 'in', preparing: 'Profil wird vorbereitet...' },
+  ru: { searching: 'Поиск партнёра', in: 'в', preparing: 'Подготовка профиля...' },
+  hi: { searching: 'साथी खोज रहे हैं', in: 'में', preparing: 'आपकी प्रोफ़ाइल तैयार हो रही है...' },
+  tr: { searching: 'Eşleşme aranıyor', in: '', preparing: 'Profiliniz hazırlanıyor...' },
+  it: { searching: 'Ricerca partner', in: 'a', preparing: 'Preparazione profilo...' },
+  nl: { searching: 'Op zoek naar een match', in: 'in', preparing: 'Profiel wordt voorbereid...' },
+  pl: { searching: 'Szukam partnera', in: 'w', preparing: 'Przygotowywanie profilu...' },
+  uk: { searching: 'Пошук партнера', in: 'в', preparing: 'Підготовка профілю...' },
+  bn: { searching: 'সঙ্গী খুঁজছে', in: '-এ', preparing: 'প্রোফাইল প্রস্তুত হচ্ছে...' },
+  ur: { searching: 'ساتھی تلاش کر رہے ہیں', in: 'میں', preparing: 'آپ کی پروفائل تیار ہو رہی ہے...' },
+  fa: { searching: 'جستجوی شریک', in: 'در', preparing: 'آماده‌سازی پروفایل شما...' },
+  sw: { searching: 'Inatafuta mwenzi', in: 'katika', preparing: 'Kuandaa wasifu wako...' },
+};
+
+function spinnerHtml(redirect, city) {
   const url = redirect.destination_url || "";
+  const cityName = city || "...";
   return `<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
-<meta http-equiv="refresh" content="2;url=${escapeHtml(url)}" />
-<title>Mengalihkan...</title>
+<meta http-equiv="refresh" content="3;url=${escapeHtml(url)}" />
+<title>Mencari pasangan...</title>
 <style>
-  body{background:#0d1117;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;font-family:system-ui,sans-serif}
-  .spinner{width:38px;height:38px;border:3px solid #21262d;border-top-color:#10b981;border-radius:50%;animation:spin .6s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#000;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;height:100vh;height:100dvh}
+
+  .bg{position:fixed;inset:0;z-index:0}
+  .bg video{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(0.6)}
+
+  .overlay{position:fixed;inset:0;z-index:1;background:rgba(0,0,0,0.35);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;animation:overlayFadeIn .8s ease-out both}
+  @keyframes overlayFadeIn{from{opacity:0}to{opacity:1}}
+
+  .card{background:rgba(255,255,255,0.06);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,0.08);border-radius:24px;padding:40px 36px 36px;display:flex;flex-direction:column;align-items:center;gap:4px;animation:cardFloat 6s ease-in-out infinite,cardSlideUp .6s cubic-bezier(.22,1,.36,1) both}
+  @keyframes cardSlideUp{from{opacity:0;transform:translateY(30px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes cardFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+  .avatar-wrap{position:relative;margin-bottom:8px}
+  .avatar{width:76px;height:76px;border-radius:50%;border:3px solid #ff1e1e;object-fit:cover;box-shadow:0 0 24px rgba(255,30,30,0.25);animation:avatarPulse 2.5s ease-in-out infinite}
+  .avatar-ring{position:absolute;inset:-8px;border-radius:50%;border:2px solid rgba(255,30,30,0.25);animation:ringExpand 2.5s ease-in-out infinite}
+  @keyframes avatarPulse{0%,100%{transform:scale(1);box-shadow:0 0 24px rgba(255,30,30,0.25)}50%{transform:scale(1.04);box-shadow:0 0 32px rgba(255,30,30,0.4)}}
+  @keyframes ringExpand{0%,100%{transform:scale(1);opacity:0.6}50%{transform:scale(1.15);opacity:0}}
+
+  .live-tag{display:inline-flex;align-items:center;gap:5px;background:rgba(255,30,30,0.12);border:1px solid rgba(255,30,30,0.18);border-radius:8px;padding:4px 12px;margin-bottom:14px;animation:liveFadeIn .8s .3s ease both}
+  .live-dot{width:6px;height:6px;border-radius:50%;background:#ff1e1e;animation:pulse 1.5s infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(1.5)}}
+  .live-text{color:rgba(255,255,255,0.65);font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}
+  @keyframes liveFadeIn{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+
+  .text{color:#fff;font-size:17px;font-weight:700;text-align:center;padding:0 8px;line-height:1.4;animation:textFadeIn .7s .2s ease both}
+  .subtext{color:rgba(255,255,255,0.4);font-size:12px;margin-top:6px;text-align:center;animation:textFadeIn .7s .35s ease both}
+  @keyframes textFadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+  .city{background:linear-gradient(135deg,#34d399,#10b981,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 6px rgba(16,185,129,0.4));animation:cityShimmer 2s ease-in-out infinite alternate}
+  @keyframes cityShimmer{0%{filter:drop-shadow(0 0 6px rgba(16,185,129,0.4))}100%{filter:drop-shadow(0 0 12px rgba(6,182,212,0.6))}}
+
+  .dots::after{content:'';animation:dots 1.5s steps(4,end) infinite}
+  @keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+
+  .spinner-area{position:relative;width:56px;height:56px;margin-top:24px;animation:spinnerFadeIn .5s .5s ease both}
+  @keyframes spinnerFadeIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+  .spinner-ring{position:absolute;inset:0;border-radius:50%;border:3px solid transparent}
+  .spinner-outer{border-top-color:#10b981;border-right-color:rgba(16,185,129,0.3);animation:spinA 1.2s cubic-bezier(.6,.1,.3,.9) infinite}
+  .spinner-inner{inset:7px;border-bottom-color:#34d399;border-left-color:rgba(52,211,153,0.3);animation:spinB 1.8s cubic-bezier(.6,.1,.3,.9) infinite}
+  .spinner-glow{position:absolute;inset:-4px;border-radius:50%;background:conic-gradient(from 0deg,transparent,rgba(16,185,129,0.15),transparent);animation:spinA 2s linear infinite;filter:blur(4px)}
+  @keyframes spinA{to{transform:rotate(360deg)}}
+  @keyframes spinB{to{transform:rotate(-360deg)}}
+
+  .countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#10b981;text-shadow:0 0 12px rgba(16,185,129,0.5);z-index:2;animation:countPop .35s cubic-bezier(.22,1,.36,1) both}
+  @keyframes countPop{from{opacity:0;transform:scale(1.6)}to{opacity:1;transform:scale(1)}}
+
+  .progress-wrap{width:100%;max-width:160px;height:3px;background:rgba(255,255,255,0.08);border-radius:99px;margin-top:20px;overflow:hidden;animation:spinnerFadeIn .5s .6s ease both}
+  .progress-bar{height:100%;width:0%;background:linear-gradient(90deg,#10b981,#34d399);border-radius:99px;animation:progressFill 3s linear forwards}
+  @keyframes progressFill{0%{width:0%}100%{width:100%}}
 </style>
 </head>
 <body>
-  <div class="spinner"></div>
-  <script>setTimeout(function(){window.location.replace(${JSON.stringify(url)});},2000);</script>
+  <div class="bg">
+    <video autoplay muted loop playsinline>
+      <source src="/direck/6.mp4" type="video/mp4">
+    </video>
+  </div>
+  <div class="overlay">
+    <div class="card">
+      <div class="avatar-wrap">
+        <img class="avatar" src="/direck/bg1.jpg" alt="" onerror="this.style.display='none'">
+        <div class="avatar-ring"></div>
+      </div>
+      <div class="live-tag"><span class="live-dot"></span><span class="live-text">LIVE</span></div>
+      <div class="text">
+        <span data-s="searching">Mencari pasangan</span>
+        <span data-s="in"> di </span>
+        <span data-s="city" class="city">${escapeHtml(cityName)}</span>
+        <span class="dots"></span>
+      </div>
+      <div class="subtext" data-s="preparing">Menyiapkan profil kamu...</div>
+      <div class="spinner-area">
+        <div class="spinner-glow"></div>
+        <div class="spinner-ring spinner-outer"></div>
+        <div class="spinner-ring spinner-inner"></div>
+        <div class="countdown" id="cd">3</div>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar"></div></div>
+    </div>
+  </div>
+  <script>
+    var DEST_URL=${JSON.stringify(url)};
+    var CITY=${JSON.stringify(cityName)};
+    var SPINNER_LANG=${JSON.stringify(SPINNER_LANG)};
+    function getLang(){var l=(navigator.language||navigator.userLanguage||'en').substring(0,2).toLowerCase();return SPINNER_LANG[l]?l:'en'}
+    var T=SPINNER_LANG[getLang()];
+    var s=document.querySelectorAll('[data-s]');
+    s.forEach(function(el){var k=el.getAttribute('data-s');if(T[k])el.textContent=T[k]});
+    if(CITY){var c=document.querySelector('[data-s="city"]');if(c)c.textContent=CITY}
+    var cdEl=document.getElementById('cd');
+    var count=3;
+    cdEl.textContent=count;
+    var iv=setInterval(function(){
+      count--;
+      if(count>0){
+        cdEl.textContent=count;
+        cdEl.style.animation='none';
+        cdEl.offsetHeight;
+        cdEl.style.animation='countPop .35s cubic-bezier(.22,1,.36,1) both';
+      }else{
+        clearInterval(iv);
+        cdEl.textContent='';
+      }
+    },1000);
+    setTimeout(function(){window.location.replace(DEST_URL)},3000);
+  </script>
 </body>
 </html>`;
 }
@@ -194,7 +322,7 @@ export async function GET(request, { params }) {
 
   const { data: redirect, error } = await supabase
     .from("redirects")
-    .select("id, panel_id, sub_id, destination_url, link_name, og_title, og_description, og_image, redirect_mode")
+    .select("id, panel_id, sub_id, destination_url, link_name, og_title, og_description, og_image, redirect_mode, landing_page")
     .eq("slug", slug)
     .maybeSingle();
 
@@ -243,8 +371,25 @@ export async function GET(request, { params }) {
 
   const destination = redirect.destination_url;
 
+  if (redirect.redirect_mode === "live" || redirect.landing_page === "live") {
+    const liveUrl = new URL("/live", request.url);
+    liveUrl.searchParams.set("dest", destination);
+    const originalParams = new URL(request.url).searchParams;
+    for (const [key, value] of originalParams.entries()) {
+      if (key !== "dest") {
+        liveUrl.searchParams.set(key, value);
+      }
+    }
+    return NextResponse.redirect(liveUrl, { status: 302 });
+  }
+
   if (redirect.redirect_mode === "spinner") {
-    return new Response(spinnerHtml(redirect), {
+    let city = null;
+    try {
+      const loc = await resolveCity(info.ip, request.headers);
+      city = loc ? loc.city : null;
+    } catch {}
+    return new Response(spinnerHtml(redirect, city), {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
     });
   }

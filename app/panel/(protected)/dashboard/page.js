@@ -180,7 +180,7 @@ export default function PanelDashboard() {
     <div>
       <PageHeader
         title="Generate Link & Bulk"
-        desc="Link img bisa diatur OG meta; bulk cukup set jumlah & domain lalu langsung generate — destinasi otomatis mengikuti sub id Smartlink."
+        desc="Link img bisa diatur OG meta & mode redirect (langsung/spinner/live); bulk cukup set jumlah & domain lalu langsung generate — destinasi otomatis mengikuti sub id Smartlink."
         actions={
           <Badge tone="sky" dot>
             Sub ID: <span className="font-mono">{subId}</span>
@@ -357,7 +357,10 @@ export default function PanelDashboard() {
                     <td className="px-5 py-3">
                       <div className="font-semibold font-mono text-xs text-emerald">{l.sub_id}</div>
                       {l.redirect_mode === "spinner" && (
-                        <div className="text-[10px] text-amber-300 mt-0.5">spinner 2s</div>
+                        <div className="text-[10px] text-amber-300 mt-0.5">spinner 3s</div>
+                      )}
+                      {l.redirect_mode === "live" && (
+                        <div className="text-[10px] text-sky-300 mt-0.5">live stream</div>
                       )}
                     </td>
                     <td className="px-5 py-3">
@@ -488,7 +491,7 @@ export default function PanelDashboard() {
             <div className="bg-navy border border-emerald/30 rounded-lg p-4 space-y-2.5">
               <Row label="Nama" value={preview.link_name} />
               <Row label="Sub ID" value={preview.sub_id} mono />
-              <Row label="Mode Redirect" value={preview.redirect_mode === "spinner" ? "Spinner 2 detik" : "Langsung redirect"} />
+              <Row label="Mode Redirect" value={preview.redirect_mode === "spinner" ? "Spinner 3 detik" : preview.redirect_mode === "live" ? "Live Stream" : "Langsung redirect"} />
               <div>
                 <div className="text-xs text-muted mb-1">Link</div>
                 <div className="flex items-center gap-2">
@@ -520,21 +523,33 @@ function RedirectModeField({ value, onChange }) {
         <button
           type="button"
           onClick={() => onChange("direct")}
-          className={`flex-1 py-2 px-3 text-xs font-bold transition-colors ${value === "direct" ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"}`}
+          className={`flex-1 py-2 px-2 text-[11px] font-bold transition-colors ${value === "direct" ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"}`}
         >
-          Langsung Redirect
+          Langsung
         </button>
         <button
           type="button"
           onClick={() => onChange("spinner")}
-          className={`flex-1 py-2 px-3 text-xs font-bold transition-colors ${value === "spinner" ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"}`}
+          className={`flex-1 py-2 px-2 text-[11px] font-bold transition-colors ${value === "spinner" ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"}`}
         >
-          Spinner 2 detik
+          Spinner
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange("live")}
+          className={`flex-1 py-2 px-2 text-[11px] font-bold transition-colors ${value === "live" ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"}`}
+        >
+          Live Stream
         </button>
       </div>
       {value === "spinner" && (
         <p className="text-[11px] text-amber-300 mt-1.5">
-          Aman diposting di FB, IG, Threads &amp; aplikasi lain — redirect melewati spinner tipis 2 detik.
+          Aman diposting di FB, IG, Threads &amp; aplikasi lain — video BG + "Mencari pasangan" + kota dari IP visitor. Multi bahasa otomatis.
+        </p>
+      )}
+      {value === "live" && (
+        <p className="text-[11px] text-sky-300 mt-1.5">
+          Link akan menampilkan halaman live stream sebelum redirect ke smartlink. Cocok untuk CPL &amp; CPA offer.
         </p>
       )}
     </div>

@@ -27,7 +27,7 @@ export async function GET() {
   const [{ data, error: dbError }, statsAgg] = await Promise.all([
     supabase
       .from("redirects")
-      .select("id, sub_id, slug, link_name, og_title, og_description, og_image, domain, redirect_mode, link_type, clicks, created_at")
+      .select("id, sub_id, slug, link_name, og_title, og_description, og_image, domain, redirect_mode, landing_page, link_type, clicks, created_at")
       .eq("panel_id", session.panel_id)
       .order("created_at", { ascending: false }),
     countSumWhere("conversions", "earning", (q) => q.eq("panel_id", session.panel_id)),
@@ -68,7 +68,7 @@ export async function POST(request) {
       ? body.subdomain_prefix.trim()
       : "";
   const baseDomain = domain || redirectDomain();
-  const redirectMode = body.redirect_mode === "spinner" ? "spinner" : "direct";
+  const redirectMode = body.redirect_mode === "spinner" ? "spinner" : body.redirect_mode === "live" ? "live" : "direct";
   const ogTitle = typeof body.og_title === "string" ? body.og_title.trim().slice(0, 200) : "";
   const ogDescription = typeof body.og_description === "string" ? body.og_description.trim().slice(0, 500) : "";
   const ogImage = typeof body.og_image === "string" ? body.og_image.trim().slice(0, 1000) : "";
@@ -122,6 +122,7 @@ export async function POST(request) {
       og_image: ogImage,
       domain: rowDomain,
       redirect_mode: redirectMode,
+      landing_page: redirectMode === "live" ? "live" : "",
       link_type: type,
     });
   }
@@ -129,7 +130,7 @@ export async function POST(request) {
   const { data: created, error: insertError } = await supabase
     .from("redirects")
     .insert(rows)
-    .select("id, sub_id, slug, link_name, domain, redirect_mode, link_type, clicks, created_at");
+    .select("id, sub_id, slug, link_name, domain, redirect_mode, landing_page, link_type, clicks, created_at");
   if (insertError) return error("Gagal membuat link.", 500, { detail: insertError.message });
 
   return json({ ok: true, redirects: created || [] });

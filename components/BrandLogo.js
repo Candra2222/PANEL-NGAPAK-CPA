@@ -58,7 +58,7 @@ const BROWSER_ICONS = {
 };
 
 const NETWORK_LOGOS = {
-  Trafee: "https://dnkjankypdusganpuezi.supabase.co/storage/v1/object/public/NETWORK/download.png",
+  Trafee: "/trafee.png",
 };
 
 function ChromeBrand({ size = 16, title }) {
