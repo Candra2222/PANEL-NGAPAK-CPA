@@ -50,6 +50,24 @@ const toNum = (v) => {
   return isFinite(n) && n > 0 ? n : 0;
 };
 
+/** Samakan nama network: "imonetizeit"/"imi" -> "iMonetizeIt", kosong -> "Trafee". */
+function normalizeNetwork(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "Trafee";
+  const lower = raw.toLowerCase();
+  if (["imonetizeit", "imoney", "imi", "imonetiseit"].includes(lower)) return "iMonetizeIt";
+  if (lower === "trafee") return "Trafee";
+  return raw.slice(0, 40);
+}
+
+/** Guard token opsional: aktif hanya bila secret POSTBACK_TOKEN di-set. */
+function tokenValid(req, params) {
+  const expected = (Deno.env.get("POSTBACK_TOKEN") || "").trim();
+  if (!expected) return true;
+  const provided = req.headers.get("x-postback-token") || params.get("token") || "";
+  return provided === expected;
+}
+
 async function rateLimited(key) {
   const now = new Date();
   const windowMs = 60 * 1000;
@@ -68,23 +86,47 @@ async function rateLimited(key) {
   return false;
 }
 
+/**
+ * Cocokkan Sub ID ke panel:
+ * 1) exact match pada panels.sub_id
+ * 2) fallback token1 pada imi_smartlinks (bila token1 berbeda dari Sub ID)
+ * 3) fallback case-insensitive (spasi sudah di-trim di pemanggil)
+ */
+async function findPanel(subId: string) {
+  const exact = await supabase.from("panels").select("id").eq("sub_id", subId).maybeSingle();
+  if (exact.data) return exact.data;
+
+  const byToken = await supabase
+    .from("imi_smartlinks")
+    .select("panel_id")
+    .eq("token1", subId)
+    .not("panel_id", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (byToken.data?.panel_id) return { id: byToken.data.panel_id };
+
+  const escaped = subId.replace(/[%_\\]/g, "\\$&");
+  const byLike = await supabase.from("panels").select("id").ilike("sub_id", escaped).limit(1).maybeSingle();
+  return byLike.data || null;
+}
+
 Deno.serve(async (req) => {
   const params = await collectParams(req);
 
-  const subId = pick(params, ["sub_id", "subsource", "sub_source", "subid", "sub"]);
+  const subIdRaw = pick(params, ["sub_id", "subid", "sub", "token_1", "token1", "subsource", "sub_source"]);
+  const subId = String(subIdRaw || "").trim();
   if (!subId) return json({ ok: false, error: "sub_id wajib." }, 400);
+
+  if (!tokenValid(req, params)) return json({ ok: false, error: "Token tidak valid." }, 401);
 
   const clientIp = (req.headers.get("x-forwarded-for") || "").split(",")[0]?.trim() || "unknown";
   if (await rateLimited(`postback:${clientIp}`)) {
     return json({ ok: false, error: "Rate limited." }, 429);
   }
 
-  const { data: panel, error: panelError } = await supabase
-    .from("panels")
-    .select("id")
-    .eq("sub_id", subId)
-    .maybeSingle();
-  if (panelError) return json({ ok: false, error: "Gagal memuat panel." }, 500);
+  const panel = await findPanel(subId);
+  const clickId = String(pick(params, ["click_id", "clickid"]) || "").trim().slice(0, 120) || null;
 
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { data: trafficLogs } = await supabase
@@ -105,17 +147,36 @@ Deno.serve(async (req) => {
   const insert = {
     panel_id: panel?.id || null,
     sub_id: subId,
-    network_name: pick(params, ["network"]) || "Trafee",
+    network_name: normalizeNetwork(pick(params, ["network", "network_name"])),
     country: pick(params, ["country"]) || null,
     earning: toNum(pick(params, ["earning", "payout", "sum", "commission"])),
+    click_id: clickId,
     ip_address: pick(params, ["ip", "ip_address"]) || lastTraffic?.ip_address || null,
     browser_app: pick(params, ["browser", "browser_app"]) || lastTraffic?.browser_app || null,
     os_device: pick(params, ["os", "os_device"]) || lastTraffic?.os_device || null,
     app: pick(params, ["app", "app_name"]) || lastTraffic?.app || null,
   };
 
-  const { error: insertError } = await supabase.from("conversions").insert(insert);
+  // Fallback bertingkat: kolom click_id (migration 004) / app bisa belum ada.
+  const omit = (row: Record<string, unknown>, key: string) => {
+    const { [key]: _omit, ...rest } = row;
+    return rest;
+  };
+  const candidates = [
+    insert,
+    omit(insert, "click_id"),
+    omit(insert, "app"),
+    omit(omit(insert, "click_id"), "app"),
+  ];
+
+  let insertError = null;
+  for (const row of candidates) {
+    const res = await supabase.from("conversions").insert(row);
+    insertError = res.error;
+    if (!insertError) break;
+  }
+
   if (insertError) return json({ ok: false, error: "Gagal menyimpan konversi." }, 500);
 
-  return json({ ok: true, matched: !!panel });
+  return json({ ok: true, matched: !!panel, sub_id: subId, network: insert.network_name, click_id: clickId });
 });

@@ -2,9 +2,24 @@ import { error, json, requireSession } from "@/lib/api";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { isValidUrl, randomSlug, randomSubdomainPrefix, redirectDomain, SUBDOMAIN_PREFIX_RE } from "@/lib/links";
 import { countSumWhere } from "@/lib/aggregate";
+import { normalizeNetwork } from "@/lib/networks";
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SLUG_LEN = 64;
+
+const PANEL_COLS = "id, sub_id, panel_name, smartlink_url, imi_smartlink_url, is_active";
+const PANEL_COLS_FALLBACK = "id, sub_id, panel_name, smartlink_url, is_active";
+const REDIRECT_COLS =
+  "id, sub_id, slug, link_name, og_title, og_description, og_image, domain, redirect_mode, landing_page, link_type, network_name, clicks, created_at";
+const REDIRECT_COLS_FALLBACK =
+  "id, sub_id, slug, link_name, og_title, og_description, og_image, domain, redirect_mode, landing_page, link_type, clicks, created_at";
+
+/** Ambil panel; fallback kalau kolom imi_smartlink_url belum ada (migration 003 belum dijalankan). */
+async function loadPanel(supabase, id) {
+  let res = await supabase.from("panels").select(PANEL_COLS).eq("id", id).maybeSingle();
+  if (res.error) res = await supabase.from("panels").select(PANEL_COLS_FALLBACK).eq("id", id).maybeSingle();
+  return res;
+}
 
 function cleanSlug(value) {
   return (value || "").toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
@@ -16,25 +31,34 @@ export async function GET() {
 
   const supabase = supabaseAdmin();
 
-  const { data: panel, error: panelError } = await supabase
-    .from("panels")
-    .select("id, sub_id, panel_name, smartlink_url, is_active")
-    .eq("id", session.panel_id)
-    .maybeSingle();
+  const { data: panel, error: panelError } = await loadPanel(supabase, session.panel_id);
   if (panelError) return error("Gagal memuat member.", 500);
   if (!panel || !panel.is_active) return error("Akun member dinonaktifkan.", 403);
 
-  const [{ data, error: dbError }, statsAgg] = await Promise.all([
-    supabase
+  let redirectsRes = await supabase
+    .from("redirects")
+    .select(REDIRECT_COLS)
+    .eq("panel_id", session.panel_id)
+    .order("created_at", { ascending: false });
+  if (redirectsRes.error) {
+    redirectsRes = await supabase
       .from("redirects")
-      .select("id, sub_id, slug, link_name, og_title, og_description, og_image, domain, redirect_mode, landing_page, link_type, clicks, created_at")
+      .select(REDIRECT_COLS_FALLBACK)
       .eq("panel_id", session.panel_id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false });
+  }
+
+  const [statsAgg] = await Promise.all([
     countSumWhere("conversions", "earning", (q) => q.eq("panel_id", session.panel_id)),
   ]);
-  if (dbError) return error("Gagal memuat daftar link.", 500, { detail: dbError.message });
+  if (redirectsRes.error) {
+    return error("Gagal memuat daftar link.", 500, { detail: redirectsRes.error.message });
+  }
 
-  const redirects = data || [];
+  const redirects = (redirectsRes.data || []).map((r) => ({
+    ...r,
+    network_name: r.network_name || "Trafee",
+  }));
   const clicks = redirects.reduce((s, r) => s + (r.clicks || 0), 0);
   const earning = statsAgg.sum || 0;
 
@@ -49,6 +73,7 @@ export async function GET() {
     panel: {
       panel_name: panel.panel_name,
       sub_id: panel.sub_id,
+      imi_available: Boolean(panel.imi_smartlink_url),
     },
   });
 }
@@ -60,6 +85,7 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const type = body.type === "bulk" ? "bulk" : "img";
   const count = Math.min(100, Math.max(1, parseInt(body.count, 10) || 1));
+  const network = normalizeNetwork(body.network) === "iMonetizeIt" ? "iMonetizeIt" : "Trafee";
 
   const domain = typeof body.domain === "string" && body.domain.trim() ? body.domain.trim() : "";
   const useSubdomain = body.use_subdomain === true || body.use_subdomain === "true";
@@ -74,17 +100,19 @@ export async function POST(request) {
   const ogImage = typeof body.og_image === "string" ? body.og_image.trim().slice(0, 1000) : "";
 
   const supabase = supabaseAdmin();
-  const { data: panel, error: panelError } = await supabase
-    .from("panels")
-    .select("id, sub_id, panel_name, smartlink_url, is_active")
-    .eq("id", session.panel_id)
-    .maybeSingle();
+  const { data: panel, error: panelError } = await loadPanel(supabase, session.panel_id);
   if (panelError) return error("Gagal memuat member.", 500);
   if (!panel || !panel.is_active) return error("Akun member dinonaktifkan.", 403);
 
-  const destination = panel.smartlink_url || "";
+  const destination =
+    network === "iMonetizeIt" ? panel.imi_smartlink_url || "" : panel.smartlink_url || "";
   if (!destination || !isValidUrl(destination)) {
-    return error("Smartlink member belum diatur oleh admin.", 400);
+    return error(
+      network === "iMonetizeIt"
+        ? "Smartlink iMonetizeIt untuk akun ini belum dibuat admin."
+        : "Smartlink member belum diatur oleh admin.",
+      400
+    );
   }
 
   // Ambil slug yang sudah terpakai untuk hindari duplikasi.
@@ -124,16 +152,30 @@ export async function POST(request) {
       redirect_mode: redirectMode,
       landing_page: redirectMode === "live" ? "live" : "",
       link_type: type,
+      network_name: network,
     });
   }
 
-  const { data: created, error: insertError } = await supabase
+  const insert = supabase
     .from("redirects")
     .insert(rows)
-    .select("id, sub_id, slug, link_name, domain, redirect_mode, landing_page, link_type, clicks, created_at");
+    .select(
+      "id, sub_id, slug, link_name, domain, redirect_mode, landing_page, link_type, network_name, clicks, created_at"
+    );
+  let { data: created, error: insertError } = await insert;
+  if (insertError && /network_name/i.test(insertError.message || "")) {
+    const fallbackRows = rows.map(({ network_name, ...rest }) => rest);
+    ({ data: created, error: insertError } = await supabase
+      .from("redirects")
+      .insert(fallbackRows)
+      .select("id, sub_id, slug, link_name, domain, redirect_mode, landing_page, link_type, clicks, created_at"));
+  }
   if (insertError) return error("Gagal membuat link.", 500, { detail: insertError.message });
 
-  return json({ ok: true, redirects: created || [] });
+  return json({
+    ok: true,
+    redirects: (created || []).map((r) => ({ ...r, network_name: r.network_name || network })),
+  });
 }
 
 export async function DELETE() {

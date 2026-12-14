@@ -44,6 +44,7 @@ create table if not exists public.panels (
   sub_id text not null unique,
   panel_name text not null,
   smartlink_url text not null default '',
+  imi_smartlink_url text not null default '',
   password_hash text not null,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -67,6 +68,7 @@ create table if not exists public.redirects (
   redirect_mode text not null default 'direct',
   link_type text not null default 'img',
   landing_page text not null default '',
+  network_name text not null default 'Trafee',
   clicks integer not null default 0,
   created_at timestamptz not null default now()
 );
@@ -87,11 +89,12 @@ create table if not exists public.traffic_logs (
   browser_app text,
   os_device text,
   app text,
+  network_name text not null default 'Trafee',
   created_at timestamptz not null default now()
 );
 
 -- ------------------------------------------------------------------
--- CONVERSIONS: hasil postback dari Trafee
+-- CONVERSIONS: hasil postback dari Trafee / iMonetizeIt
 -- ------------------------------------------------------------------
 create table if not exists public.conversions (
   id uuid primary key default gen_random_uuid(),
@@ -99,6 +102,7 @@ create table if not exists public.conversions (
   panel_id uuid references public.panels(id) on delete set null,
   sub_id text,
   network_name text not null default 'Trafee',
+  click_id text,
   country text,
   earning numeric(12,2) not null default 0,
   ip_address text,
@@ -120,6 +124,28 @@ create table if not exists public.domains (
   is_active boolean not null default true,
   dns_status text not null default 'pending',
   added_at timestamptz not null default now()
+);
+
+-- ------------------------------------------------------------------
+-- IMI_SMARTLINKS: smartlink iMonetizeIt yang dibuat lewat API
+-- (API tidak punya endpoint list/hapus, jadi URL disimpan di sini)
+-- ------------------------------------------------------------------
+create table if not exists public.imi_smartlinks (
+  id uuid primary key default gen_random_uuid(),
+  imi_id bigint,
+  name text not null,
+  url text not null,
+  token1 text,
+  token2 text,
+  click_id text,
+  vertical_id integer,
+  subvertical_id integer,
+  domain_id text,
+  source_id integer,
+  panel_id uuid references public.panels(id) on delete set null,
+  postback_url text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
 );
 
 -- ------------------------------------------------------------------
@@ -267,6 +293,7 @@ alter table public.redirects      enable row level security;
 alter table public.traffic_logs   enable row level security;
 alter table public.conversions    enable row level security;
 alter table public.domains        enable row level security;
+alter table public.imi_smartlinks enable row level security;
 alter table public.rate_limits    enable row level security;
 
 -- ------------------------------------------------------------------
@@ -296,5 +323,13 @@ create index if not exists idx_conv_sub_created  on public.conversions(sub_id, c
 create index if not exists idx_redirects_panel  on public.redirects(panel_id);
 create index if not exists idx_panels_sub_id    on public.panels(sub_id);
 create index if not exists idx_domains_name     on public.domains(name);
+create index if not exists idx_redirects_network on public.redirects(network_name);
+create index if not exists idx_traffic_network  on public.traffic_logs(network_name);
+create index if not exists idx_traffic_network_created on public.traffic_logs(network_name, created_at desc);
+create index if not exists idx_conversions_network on public.conversions(network_name);
+create index if not exists idx_conversions_network_created on public.conversions(network_name, created_at desc);
+create index if not exists idx_conversions_click_id on public.conversions(click_id);
+create index if not exists idx_imi_smartlinks_panel on public.imi_smartlinks(panel_id);
+create index if not exists idx_imi_smartlinks_created on public.imi_smartlinks(created_at desc);
 
 commit;

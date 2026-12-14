@@ -7,6 +7,8 @@ export const MonitorCtx = createContext({
   setCurrency: () => {},
   idrRate: 16000,
   setIdrRate: () => {},
+  network: "all",
+  setNetwork: () => {},
   view: "realtime",
   setView: () => {},
   overview: null,

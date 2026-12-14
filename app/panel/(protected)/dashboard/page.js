@@ -9,6 +9,8 @@ import { pushToast } from "@/components/ToastStack";
 import { getAuthedData } from "@/lib/auth";
 import { formatNumber, fullLink } from "@/lib/mock-data";
 import { randomSubdomainPrefix } from "@/lib/links";
+import { NETWORKS, DEFAULT_NETWORK, networkBadgeClass } from "@/lib/networks";
+import { NetworkLogo } from "@/components/BrandLogo";
 
 export default function PanelDashboard() {
   const session = getAuthedData("panel") || { sub_id: "—", domains: [] };
@@ -16,6 +18,7 @@ export default function PanelDashboard() {
   const [panelName, setPanelName] = useState(session.sub_id);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [imiAvailable, setImiAvailable] = useState(false);
 
   const domains = session.domains?.length ? session.domains : [typeof window !== "undefined" ? window.location.host : ""].filter(Boolean);
   const defaultDomain = domains[0];
@@ -31,6 +34,7 @@ export default function PanelDashboard() {
     use_random_slug: true,
     domain: defaultDomain,
     redirect_mode: "direct",
+    network: DEFAULT_NETWORK,
     og_title: "",
     og_description: "",
     og_image: "",
@@ -42,6 +46,7 @@ export default function PanelDashboard() {
     count: 1,
     domain: defaultDomain,
     redirect_mode: "direct",
+    network: DEFAULT_NETWORK,
     use_subdomain: false,
     subdomain_example: "",
   });
@@ -52,6 +57,7 @@ export default function PanelDashboard() {
       .then((d) => {
         setLinks(d.redirects || []);
         setPanelName(d.panel?.sub_id || panelName);
+        setImiAvailable(d.panel?.imi_available === true);
       })
       .catch((e) => pushToast({ title: "Gagal memuat data", body: e.message, tone: "red" }))
       .finally(() => setLoading(false));
@@ -81,6 +87,7 @@ export default function PanelDashboard() {
           link_name: panelName,
           domain: single.domain,
           redirect_mode: mode,
+          network: single.network,
           og_title: single.og_title,
           og_description: single.og_description,
           og_image: single.og_image,
@@ -127,6 +134,7 @@ export default function PanelDashboard() {
           count,
           domain: bulk.domain,
           redirect_mode: bulk.redirect_mode,
+          network: bulk.network,
           use_subdomain: bulk.use_subdomain,
         }),
       });
@@ -219,6 +227,16 @@ export default function PanelDashboard() {
                 <span className="text-sm font-bold text-right">{panelName}</span>
               </div>
             </div>
+
+            <NetworkField
+              value={tab === "img" ? single.network : bulk.network}
+              onChange={(v) =>
+                tab === "img"
+                  ? setSingle({ ...single, network: v })
+                  : setBulk({ ...bulk, network: v })
+              }
+              imiAvailable={imiAvailable}
+            />
 
             {tab === "img" ? (
               <form onSubmit={createSingle} className="space-y-4">
@@ -372,9 +390,14 @@ export default function PanelDashboard() {
                       </code>
                     </td>
                     <td className="px-5 py-3">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${l.link_type === "bulk" ? "bg-sky-500/15 text-sky-300" : "bg-emerald-500/15 text-emerald-300"}`}>
-                        {l.link_type || "img"}
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className={`inline-flex items-center justify-center px-2 py-1 rounded-full border ${networkBadgeClass(l.network_name)}`}>
+                          <NetworkLogo network={l.network_name || "Trafee"} size={14} />
+                        </span>
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${l.link_type === "bulk" ? "bg-sky-500/15 text-sky-300" : "bg-emerald-500/15 text-emerald-300"}`}>
+                          {l.link_type || "img"}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-5 py-3 text-right tabular-nums">{formatNumber(l.clicks)}</td>
                     <td className="px-5 py-3 text-right">
@@ -491,6 +514,7 @@ export default function PanelDashboard() {
             <div className="bg-navy border border-emerald/30 rounded-lg p-4 space-y-2.5">
               <Row label="Nama" value={preview.link_name} />
               <Row label="Sub ID" value={preview.sub_id} mono />
+              <Row label="Network" value={preview.network_name || "Trafee"} />
               <Row label="Mode Redirect" value={preview.redirect_mode === "spinner" ? "Spinner 3 detik" : preview.redirect_mode === "live" ? "Live Stream" : "Langsung redirect"} />
               <div>
                 <div className="text-xs text-muted mb-1">Link</div>
@@ -514,6 +538,38 @@ export default function PanelDashboard() {
 
 const inputCls =
   "w-full bg-navy border border-line rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald/60 focus:ring-2 focus:ring-emerald/20";
+
+function NetworkField({ value, onChange, imiAvailable }) {
+  return (
+    <div className="mb-4">
+      <label className="block text-xs font-semibold text-muted mb-1.5 uppercase tracking-wide">Network</label>
+      <div className="flex rounded-lg border border-line overflow-hidden">
+        {NETWORKS.map((network) => {
+          const disabled = network.key === "iMonetizeIt" && !imiAvailable;
+          return (
+            <button
+              key={network.key}
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange(network.key)}
+              title={disabled ? "Admin belum membuatkan smartlink iMonetizeIt untuk akun ini" : undefined}
+              className={`flex-1 py-2 px-2 text-[11px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                value === network.key ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"
+              }`}
+            >
+              {network.label}
+            </button>
+          );
+        })}
+      </div>
+      {!imiAvailable && (
+        <p className="text-[11px] text-muted mt-1.5">
+          Pilihan iMonetizeIt aktif setelah admin membuat smartlink untuk Sub ID kamu.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function RedirectModeField({ value, onChange }) {
   return (

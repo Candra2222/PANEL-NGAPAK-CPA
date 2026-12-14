@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import PageHeader from "@/components/PageHeader";
 import Badge from "@/components/Badge";
 import StatCard from "@/components/StatCard";
@@ -14,21 +14,25 @@ export default function AdminDomains() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [adding, setAdding] = useState(false);
 
-  const [addForm, setAddForm] = useState({ name: "" });
+  const [addForm, setAddForm] = useState({ name: "", mode: "manual" });
 
-  const fetchDomains = useCallback(async () => {
-    try {
-      const res = await fetch("/api/admin/domains");
-      const data = await res.json();
-      if (data.domains) setDomains(data.domains);
-    } catch {
-      pushToast({ title: "Gagal memuat domain", tone: "red" });
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/domains")
+      .then((r) => r.json())
+      .then((data) => {
+        if (active && data.domains) setDomains(data.domains);
+      })
+      .catch(() => {
+        if (active) pushToast({ title: "Gagal memuat domain", tone: "red" });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
-
-  useEffect(() => { fetchDomains(); }, [fetchDomains]);
 
   const activeCount = domains.filter((d) => d.is_active).length;
   const verifiedCount = domains.filter((d) => d.dns_status === "verified").length;
@@ -50,7 +54,7 @@ export default function AdminDomains() {
       const res = await fetch("/api/admin/domains", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: full }),
+        body: JSON.stringify({ name: full, mode: addForm.mode }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -59,8 +63,20 @@ export default function AdminDomains() {
       }
       setDomains((prev) => [data.domain, ...prev]);
       setShowAdd(false);
-      setAddForm({ name: "" });
-      pushToast({ title: "Domain ditambahkan", body: `${full} — Custom Domain & Route aktif di Cloudflare.`, tone: "emerald" });
+      setAddForm({ name: "", mode: "manual" });
+
+      const provisioning = data.provisioning || {};
+      if (addForm.mode === "manual") {
+        pushToast({ title: "Domain ditambahkan (manual)", body: `${full} — langsung aktif tanpa Cloudflare.`, tone: "emerald" });
+      } else if (provisioning.status === "success") {
+        pushToast({ title: "Domain ditambahkan", body: `${full} — Custom Domain & Route aktif di Cloudflare.`, tone: "emerald" });
+      } else {
+        pushToast({
+          title: "Domain tersimpan, provisioning Cloudflare gagal",
+          body: `${full} — ${provisioning.error || "Cek konfigurasi Cloudflare."} Domain tetap aktif dengan status Pending.`,
+          tone: "amber",
+        });
+      }
     } catch {
       pushToast({ title: "Gagal menghubungi server", tone: "red" });
     } finally {
@@ -112,7 +128,7 @@ export default function AdminDomains() {
     <div>
       <PageHeader
         title="Domain / DNS"
-        desc="Kelola domain redirect. Tambah domain → otomatis terprovisi di Cloudflare (Custom Domain + Route)."
+        desc="Kelola domain redirect. Tambah domain manual langsung aktif tanpa Cloudflare, atau otomatis terprovisi via Cloudflare (Custom Domain + Route)."
         actions={
           <button
             onClick={() => setShowAdd(true)}
@@ -133,7 +149,7 @@ export default function AdminDomains() {
       <div className="bg-surface border border-line rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-line">
           <h2 className="font-bold">Daftar Domain Redirect</h2>
-          <p className="text-xs text-muted mt-0.5">Domain otomatis terprovisi sebagai Custom Domain + Route di Cloudflare Worker.</p>
+          <p className="text-xs text-muted mt-0.5">Domain aktif dipakai di Panel Member. Mode manual tidak memanggil Cloudflare.</p>
         </div>
         <div className="cpa-table-wrap">
           {loading ? (
@@ -217,24 +233,58 @@ export default function AdminDomains() {
             <Field label="Nama Domain">
               <input
                 value={addForm.name}
-                onChange={(e) => setAddForm({ name: e.target.value })}
+                onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
                 placeholder="contoh: fumifun.sbs atau go.fumifun.sbs"
                 className={inputCls}
                 autoFocus
                 disabled={adding}
               />
             </Field>
-            <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3.5 py-3 text-xs text-emerald-300 flex gap-2">
-              <Icon name="globe" className="w-4 h-4 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold mb-1">Otomatis terprovisi di Cloudflare:</div>
-                <ul className="list-disc list-inside space-y-0.5 text-emerald-200/80">
-                  <li>Custom Domain diaktifkan untuk Worker</li>
-                  <li>Wildcard Route (*.domain/*) ditambahkan</li>
-                </ul>
-                <div className="mt-1.5 text-emerald-300/70">Pastikan domain sudah terdaftar di zona Cloudflare yang sama.</div>
+            <Field label="Mode Penambahan">
+              <div className="flex rounded-lg border border-line overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setAddForm({ ...addForm, mode: "manual" })}
+                  disabled={adding}
+                  className={`flex-1 py-2 px-2 text-xs font-bold transition-colors ${addForm.mode === "manual" ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"}`}
+                >
+                  Manual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddForm({ ...addForm, mode: "auto" })}
+                  disabled={adding}
+                  className={`flex-1 py-2 px-2 text-xs font-bold transition-colors ${addForm.mode === "auto" ? "bg-emerald text-navy" : "bg-surface-2 text-muted hover:text-foreground"}`}
+                >
+                  Otomatis Cloudflare
+                </button>
               </div>
-            </div>
+            </Field>
+            {addForm.mode === "manual" ? (
+              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3.5 py-3 text-xs text-emerald-300 flex gap-2">
+                <Icon name="globe" className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold mb-1">Langsung disimpan tanpa Cloudflare:</div>
+                  <ul className="list-disc list-inside space-y-0.5 text-emerald-200/80">
+                    <li>Domain langsung aktif untuk link member</li>
+                    <li>Tidak memanggil API Cloudflare</li>
+                  </ul>
+                  <div className="mt-1.5 text-emerald-300/70">Pastikan DNS/routing domain diatur sendiri di provider domain kamu.</div>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-sky-500/10 border border-sky-500/30 rounded-lg px-3.5 py-3 text-xs text-sky-300 flex gap-2">
+                <Icon name="globe" className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold mb-1">Dicoba terprovisi di Cloudflare:</div>
+                  <ul className="list-disc list-inside space-y-0.5 text-sky-200/80">
+                    <li>Custom Domain diaktifkan untuk Worker</li>
+                    <li>Wildcard Route (*.domain/*) ditambahkan</li>
+                  </ul>
+                  <div className="mt-1.5 text-sky-300/70">Jika Cloudflare gagal/belum diset, domain tetap disimpan dengan status Pending.</div>
+                </div>
+              </div>
+            )}
             <div className="flex gap-2 justify-end pt-1">
               <button type="button" onClick={() => setShowAdd(false)} disabled={adding} className="px-4 py-2 rounded-lg border border-line text-sm font-semibold text-muted hover:text-foreground transition-colors">
                 Batal
@@ -250,7 +300,10 @@ export default function AdminDomains() {
       {deleteTarget && (
         <Modal title="Hapus Domain" onClose={() => setDeleteTarget(null)}>
           <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-3.5 py-3 text-sm text-red-300 mb-5">
-            Kamu akan menghapus domain <span className="font-mono font-semibold text-red-200">{deleteTarget.name}</span> dari Cloudflare dan database. Custom Domain & Route akan dihapus. Yakin mau lanjut?
+            Kamu akan menghapus domain <span className="font-mono font-semibold text-red-200">{deleteTarget.name}</span> dari database
+            {deleteTarget.cf_domain_id || deleteTarget.cf_route_id
+              ? ", termasuk Custom Domain & Route di Cloudflare. Yakin mau lanjut?"
+              : ". Domain ini tidak terhubung ke Cloudflare. Yakin mau lanjut?"}
           </div>
           <div className="flex gap-2">
             <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 rounded-lg border border-line text-sm font-semibold text-muted hover:text-foreground transition-colors">

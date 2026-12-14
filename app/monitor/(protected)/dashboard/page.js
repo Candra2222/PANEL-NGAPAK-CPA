@@ -12,6 +12,7 @@ import { FaCrown } from "react-icons/fa";
 import { playLeadSound } from "@/lib/sound";
 import { formatNumber, formatCurrency, dateTime } from "@/lib/mock-data";
 import { todayISO, startOfConversionDay } from "@/lib/conversion-day";
+import { NETWORKS } from "@/lib/networks";
 
 const shiftISO = (dateStr, days) => {
   const d = new Date(dateStr + "T00:00:00Z");
@@ -64,7 +65,7 @@ export default function MonitorDashboard() {
 }
 
 function ReportView() {
-  const { currency, idrRate, reportFrom: from, setReportFrom: setFrom, reportTo: to, setReportTo: setTo } = useContext(MonitorCtx);
+  const { currency, idrRate, network, setNetwork, reportFrom: from, setReportFrom: setFrom, reportTo: to, setReportTo: setTo } = useContext(MonitorCtx);
   const [range, setRange] = useState("today");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -72,7 +73,9 @@ function ReportView() {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     const params = new URLSearchParams({ range: "custom", from, to });
+    if (network && network !== "all") params.set("network", network);
     fetch(`/api/monitor/stats?${params}`)
       .then((r) => r.json())
       .then((d) => {
@@ -87,7 +90,7 @@ function ReportView() {
     return () => {
       cancelled = true;
     };
-  }, [from, to]);
+  }, [from, to, network]);
 
   const applyRange = (key) => {
     if (key === "custom") return;
@@ -118,6 +121,12 @@ function ReportView() {
         desc="Untuk cek hasil keseluruhan tim"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
+            <Select value={network} onChange={setNetwork}>
+              <option value="all">All Network</option>
+              {NETWORKS.map((n) => (
+                <option key={n.key} value={n.key}>{n.label}</option>
+              ))}
+            </Select>
             <Select value={range} onChange={applyRange}>
               {RANGES.map((r) => (
                 <option key={r.key} value={r.key}>{r.label}</option>
@@ -222,7 +231,7 @@ function ReportTable({ data, currency, idrRate }) {
 }
 
 function RealtimeView() {
-  const { currency, setCurrency, idrRate, setIdrRate, refreshOverview, range, setRange } = useContext(MonitorCtx);
+  const { currency, setCurrency, idrRate, setIdrRate, refreshOverview, range, setRange, network, setNetwork } = useContext(MonitorCtx);
   const [filterSubId, setFilterSubId] = useState("all");
   const [soundOn, setSoundOn] = useState(true);
   const [notifOn, setNotifOn] = useState(() => {
@@ -278,6 +287,7 @@ function RealtimeView() {
     let cancelled = false;
     const params = new URLSearchParams({ range });
     if (filterSubId !== "all") params.set("sub_id", filterSubId);
+    if (network && network !== "all") params.set("network", network);
     fetch(`/api/monitor/stats?${params}`)
       .then((r) => r.json())
       .then((d) => {
@@ -307,12 +317,13 @@ function RealtimeView() {
     return () => {
       cancelled = true;
     };
-  }, [range, filterSubId]);
+  }, [range, filterSubId, network]);
 
   const handleLive = useCallback(
     (ev, type, notify = true) => {
       if (!ev || !ev.id) return;
       if (!ready) return;
+      if (network && network !== "all" && ev.network_name && ev.network_name !== network) return;
       if (seenIds.current.has(ev.id)) return;
       seenIds.current.add(ev.id);
       const ts = new Date(ev.created_at).getTime();
@@ -365,7 +376,7 @@ function RealtimeView() {
         });
       }
     },
-    [ready, soundOn, notifOn, currency, idrRate, refreshOverview]
+    [ready, soundOn, notifOn, currency, idrRate, refreshOverview, network]
   );
 
   useEffect(() => {
@@ -414,6 +425,7 @@ function RealtimeView() {
       try {
         const params = new URLSearchParams({ range });
         if (filterSubId !== "all") params.set("sub_id", filterSubId);
+        if (network && network !== "all") params.set("network", network);
         const hasSince = !!newestRef.current;
         if (newestRef.current) params.set("since", new Date(newestRef.current).toISOString());
         const res = await fetch(`/api/monitor/live?${params}`);
@@ -429,7 +441,7 @@ function RealtimeView() {
       stopped = true;
       clearInterval(id);
     };
-  }, [handleLive, ready, range, filterSubId]);
+  }, [handleLive, ready, range, filterSubId, network]);
 
   useEffect(() => {
     if (feedRef.current && lastEvent) {
@@ -492,6 +504,12 @@ function RealtimeView() {
           <span className="font-normal text-muted text-xs">(+{formatNumber(liveCount)} event baru sesi ini)</span>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Select value={network} onChange={(v) => { setNetwork(v); setReady(false); }}>
+            <option value="all">All Network</option>
+            {NETWORKS.map((n) => (
+              <option key={n.key} value={n.key}>{n.label}</option>
+            ))}
+          </Select>
           <Select value={filterSubId} onChange={(v) => { setFilterSubId(v); setReady(false); }}>
             <option value="all">All Sub ID</option>
             {subIds.map((s) => (

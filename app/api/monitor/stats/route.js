@@ -2,15 +2,16 @@ import { error, json, requireSession } from "@/lib/api";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { startOfConversionDay, rangeBounds } from "@/lib/conversion-day";
 import { groupBy, groupCount, sumWhere } from "@/lib/aggregate";
+import { normalizeNetwork } from "@/lib/networks";
 
 export const dynamic = "force-dynamic";
 
 const FEED_COLS_APP =
-  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, app, ip_address, created_at";
+  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, app, ip_address, network_name, created_at";
 const FEED_COLS =
-  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, ip_address, created_at";
+  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, ip_address, network_name, created_at";
 const FEED_COLS_CITY =
-  "id, redirect_id, sub_id, country, city, browser_app, os_device, ip_address, created_at";
+  "id, redirect_id, sub_id, country, city, browser_app, os_device, ip_address, network_name, created_at";
 const FEED_COLS_MIN =
   "id, redirect_id, sub_id, country, browser_app, os_device, ip_address, created_at";
 
@@ -19,7 +20,7 @@ const CONV_COLS_APP =
 const CONV_COLS =
   "id, redirect_id, sub_id, network_name, country, earning, ip_address, browser_app, os_device, created_at";
 
-async function fetchConversions(supabase, fromISO, toISO, subId) {
+async function fetchConversions(supabase, fromISO, toISO, subId, network) {
   const colsList = [CONV_COLS_APP, CONV_COLS];
   let lastError = null;
   for (const cols of colsList) {
@@ -30,6 +31,7 @@ async function fetchConversions(supabase, fromISO, toISO, subId) {
       .lte("created_at", toISO)
       .order("created_at", { ascending: false });
     if (subId && subId !== "all") q = q.eq("sub_id", subId);
+    if (network) q = q.eq("network_name", network);
     const { data, error } = await q;
     if (error) {
       lastError = error;
@@ -40,15 +42,18 @@ async function fetchConversions(supabase, fromISO, toISO, subId) {
   return { data: [], error: lastError };
 }
 
-async function fetchFeed(supabase, fromISO, toISO) {
-  const build = (cols) =>
-    supabase
+async function fetchFeed(supabase, fromISO, toISO, network) {
+  const build = (cols) => {
+    let q = supabase
       .from("traffic_logs")
       .select(cols)
       .gte("created_at", fromISO)
       .lte("created_at", toISO)
       .order("created_at", { ascending: false })
       .limit(60);
+    if (network) q = q.eq("network_name", network);
+    return q;
+  };
   let res = await build(FEED_COLS_APP);
   if (res.error) res = await build(FEED_COLS);
   if (res.error) res = await build(FEED_COLS_CITY);
@@ -94,18 +99,19 @@ async function enrichConversionsIp(supabase, convs, fromISO, toISO) {
   });
 }
 
-function aggregateReport(subIdList, trafficMap, convMap) {
+function aggregateReport(subIdList, trafficMap, convMap, network) {
+  const networkLabel = network || "All Network";
   const map = new Map();
   (subIdList || []).forEach((sub) => {
-    if (sub) map.set(sub, { sub_id: sub, network_name: "Trafee", clicks: 0, conversions: 0, earning: 0 });
+    if (sub) map.set(sub, { sub_id: sub, network_name: networkLabel, clicks: 0, conversions: 0, earning: 0 });
   });
   trafficMap.forEach((count, sub) => {
-    const cur = map.get(sub) || { sub_id: sub, network_name: "Trafee", clicks: 0, conversions: 0, earning: 0 };
+    const cur = map.get(sub) || { sub_id: sub, network_name: networkLabel, clicks: 0, conversions: 0, earning: 0 };
     cur.clicks = count;
     map.set(sub, cur);
   });
   convMap.forEach((v, sub) => {
-    const cur = map.get(sub) || { sub_id: sub, network_name: "Trafee", clicks: 0, conversions: 0, earning: 0 };
+    const cur = map.get(sub) || { sub_id: sub, network_name: networkLabel, clicks: 0, conversions: 0, earning: 0 };
     cur.conversions = v.count;
     cur.earning += v.sum;
     map.set(sub, cur);
@@ -122,6 +128,8 @@ export async function GET(request) {
   const q = request.nextUrl.searchParams;
   const range = q.get("range") || "today";
   const subId = q.get("sub_id") || null;
+  const rawNetwork = q.get("network") || "";
+  const network = rawNetwork && rawNetwork !== "all" ? normalizeNetwork(rawNetwork) : null;
   const { fromISO, toISO } = rangeBounds(range, q.get("from"), q.get("to"));
   const todayStart = startOfConversionDay();
   const todayISO = new Date(todayStart).toISOString();
@@ -130,8 +138,8 @@ export async function GET(request) {
   const errors = [];
 
   const [feedRes, convRes, subIdListRes, redirectsRes] = await Promise.all([
-    fetchFeed(supabase, fromISO, toISO),
-    fetchConversions(supabase, fromISO, toISO, subId),
+    fetchFeed(supabase, fromISO, toISO, network),
+    fetchConversions(supabase, fromISO, toISO, subId, network),
     supabase.from("panels").select("sub_id"),
     supabase.from("redirects").select("id, destination_url, sub_id"),
   ]);
@@ -166,19 +174,25 @@ export async function GET(request) {
     countTraffic.eq("sub_id", subId);
     countConvs.eq("sub_id", subId);
   }
+  if (network) {
+    countTraffic.eq("network_name", network);
+    countConvs.eq("network_name", network);
+  }
   const [trafficCount, convCount] = await Promise.all([countTraffic, countConvs]);
 
-  const rangeFilter = (qq) => qq.gte("created_at", fromISO).lte("created_at", toISO);
+  const withNetwork = (qq) => (network ? qq.eq("network_name", network) : qq);
+  const rangeFilter = (qq) => withNetwork(qq.gte("created_at", fromISO).lte("created_at", toISO));
+  const todayFilter = (qq) => withNetwork(qq.gte("created_at", todayISO));
 
   const [reportTraffic, reportConvs, topToday, topCountries, allEarning] = await Promise.all([
     groupCount("traffic_logs", "sub_id", rangeFilter),
     groupBy("conversions", "sub_id", "earning", rangeFilter),
-    groupBy("conversions", "sub_id", "earning", (qq) => qq.gte("created_at", todayISO)),
-    groupCount("conversions", "country", (qq) => qq.gte("created_at", todayISO)),
-    sumWhere("conversions", "earning"),
+    groupBy("conversions", "sub_id", "earning", todayFilter),
+    groupCount("conversions", "country", todayFilter),
+    sumWhere("conversions", "earning", network ? (qq) => qq.eq("network_name", network) : undefined),
   ]);
 
-  const report = aggregateReport(subIds, reportTraffic, reportConvs);
+  const report = aggregateReport(subIds, reportTraffic, reportConvs, network);
 
   const topTodayList = [...topToday.entries()]
     .map(([sub_id, v]) => ({ sub_id, conversions: v.count, earning: parseFloat(v.sum.toFixed(2)) }))
@@ -208,6 +222,7 @@ export async function GET(request) {
 
   return json({
     range,
+    network: network || "all",
     fromISO,
     toISO,
     totals,

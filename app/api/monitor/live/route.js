@@ -1,15 +1,16 @@
 import { error, json, requireSession } from "@/lib/api";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { rangeBounds } from "@/lib/conversion-day";
+import { normalizeNetwork } from "@/lib/networks";
 
 export const dynamic = "force-dynamic";
 
 const TRAFFIC_COLS_APP =
-  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, app, ip_address, created_at";
+  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, app, ip_address, network_name, created_at";
 const TRAFFIC_COLS =
-  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, ip_address, created_at";
+  "id, redirect_id, sub_id, country, region, city, postal_code, browser_app, os_device, ip_address, network_name, created_at";
 const TRAFFIC_COLS_CITY =
-  "id, redirect_id, sub_id, country, city, browser_app, os_device, ip_address, created_at";
+  "id, redirect_id, sub_id, country, city, browser_app, os_device, ip_address, network_name, created_at";
 const TRAFFIC_COLS_MIN =
   "id, redirect_id, sub_id, country, browser_app, os_device, ip_address, created_at";
 const CONV_COLS_APP =
@@ -63,6 +64,8 @@ export async function GET(request) {
   const range = q.get("range") || "today";
   const subId = q.get("sub_id") || null;
   const since = q.get("since") || null;
+  const rawNetwork = q.get("network") || "";
+  const network = rawNetwork && rawNetwork !== "all" ? normalizeNetwork(rawNetwork) : null;
   const { fromISO, toISO } = rangeBounds(range, q.get("from"), q.get("to"));
 
   let sinceISO = fromISO;
@@ -81,6 +84,7 @@ export async function GET(request) {
       .lte("created_at", toISO)
       .order("created_at", { ascending: false });
     if (subId && subId !== "all") q = q.eq("sub_id", subId);
+    if (network) q = q.eq("network_name", network);
     return q;
   };
 
@@ -93,6 +97,7 @@ export async function GET(request) {
       .order("created_at", { ascending: false })
       .limit(100);
     if (subId && subId !== "all") q = q.eq("sub_id", subId);
+    if (network) q = q.eq("network_name", network);
     return q;
   };
 

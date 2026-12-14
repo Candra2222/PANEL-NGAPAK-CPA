@@ -2,11 +2,13 @@ import { NextRequest } from "next/server";
 import { json } from "@/lib/api";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { normalizeNetwork } from "@/lib/networks";
 
 /**
- * Endpoint postback dari Trafee (GET maupun POST).
+ * Endpoint postback dari Trafee / iMonetizeIt (GET maupun POST).
  * Jika sub_id cocok dengan salah satu panel, panel_id ikut dicatat.
  * Jika tidak cocok, tetap disimpan sebagai "Unmatched" untuk dicek admin.
+ * Parameter opsional `network` (default: Trafee) menentukan asal konversi.
  */
 export async function handler(request) {
   const supabase = supabaseAdmin();
@@ -18,38 +20,49 @@ export async function handler(request) {
   let browser = null;
   let os = null;
   let app = null;
+  let network = null;
+  let clickId = null;
 
   if (request.method === "POST") {
     const contentType = request.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
       const body = await request.json().catch(() => ({}));
-      subId = body.sub_id || body.subid || body.sub || null;
+      subId = body.sub_id || body.subid || body.sub || body.token_1 || body.token1 || null;
       earning = Number(body.earning || body.payout || body.commission || 0);
       country = body.country || null;
       ip = body.ip || body.ip_address || null;
       browser = body.browser || body.browser_app || null;
       os = body.os || body.os_device || null;
       app = body.app || body.app_name || null;
+      network = body.network || body.network_name || null;
+      clickId = body.click_id || body.clickid || null;
     } else {
       const form = await request.formData().catch(() => new FormData());
-      subId = form.get("sub_id") || form.get("subid") || form.get("sub") || null;
+      subId = form.get("sub_id") || form.get("subid") || form.get("sub") || form.get("token_1") || form.get("token1") || null;
       earning = Number(form.get("earning") || form.get("payout") || form.get("commission") || 0);
       country = form.get("country") || null;
       ip = form.get("ip") || form.get("ip_address") || null;
       browser = form.get("browser") || form.get("browser_app") || null;
       os = form.get("os") || form.get("os_device") || null;
       app = form.get("app") || form.get("app_name") || null;
+      network = form.get("network") || form.get("network_name") || null;
+      clickId = form.get("click_id") || form.get("clickid") || null;
     }
   } else {
     const q = request.nextUrl.searchParams;
-    subId = q.get("sub_id") || q.get("subid") || q.get("sub") || null;
+    subId = q.get("sub_id") || q.get("subid") || q.get("sub") || q.get("token_1") || q.get("token1") || null;
     earning = Number(q.get("earning") || q.get("payout") || q.get("commission") || 0);
     country = q.get("country") || null;
     ip = q.get("ip") || q.get("ip_address") || null;
     browser = q.get("browser") || q.get("browser_app") || null;
     os = q.get("os") || q.get("os_device") || null;
     app = q.get("app") || q.get("app_name") || null;
+    network = q.get("network") || q.get("network_name") || null;
+    clickId = q.get("click_id") || q.get("clickid") || null;
   }
+
+  subId = subId == null ? null : String(subId).trim();
+  clickId = clickId == null ? null : String(clickId).trim().slice(0, 120) || null;
 
   if (!subId) return json({ ok: false, error: "sub_id wajib." }, { status: 400 });
 
@@ -67,7 +80,7 @@ export async function handler(request) {
     }
   }
 
-  // Cari panel dari sub_id.
+  // Cari panel dari sub_id (samakan dengan Edge Function: exact -> token1 smartlink).
   const { data: panel, error: panelError } = await supabase
     .from("panels")
     .select("id")
@@ -75,6 +88,19 @@ export async function handler(request) {
     .maybeSingle();
   if (panelError) {
     return json({ ok: false, error: "Gagal memuat panel." }, { status: 500 });
+  }
+
+  let panelId = panel?.id || null;
+  if (!panelId) {
+    const { data: byToken } = await supabase
+      .from("imi_smartlinks")
+      .select("panel_id")
+      .eq("token1", subId)
+      .not("panel_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    panelId = byToken?.panel_id || null;
   }
 
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -94,27 +120,47 @@ export async function handler(request) {
     : null;
 
   const insert = {
-    panel_id: panel?.id || null,
+    panel_id: panelId,
     sub_id: subId,
-    network_name: "Trafee",
+    network_name: normalizeNetwork(network),
     country: country || null,
     earning: isFinite(earning) && earning > 0 ? earning : 0,
+    click_id: clickId,
     ip_address: ip || lastTraffic?.ip_address || null,
     browser_app: browser || lastTraffic?.browser_app || null,
     os_device: os || lastTraffic?.os_device || null,
     app: app || lastTraffic?.app || null,
   };
-  let { error: insertError } = await supabase.from("conversions").insert(insert);
-  if (insertError && app) {
-    const { app: _app, ...fallback } = insert;
-    ({ error: insertError } = await supabase.from("conversions").insert(fallback));
+
+  // Fallback bertingkat: kolom click_id (migration 004) / app bisa belum ada.
+  const omit = (row, key) => {
+    const { [key]: _omit, ...rest } = row;
+    return rest;
+  };
+  const candidates = [
+    insert,
+    omit(insert, "click_id"),
+    omit(insert, "app"),
+    omit(omit(insert, "click_id"), "app"),
+  ];
+
+  let insertError = null;
+  for (const row of candidates) {
+    ({ error: insertError } = await supabase.from("conversions").insert(row));
+    if (!insertError) break;
   }
 
   if (insertError) {
     return json({ ok: false, error: "Gagal menyimpan konversi." }, { status: 500 });
   }
 
-  return json({ ok: true, matched: !!panel });
+  return json({
+    ok: true,
+    matched: !!panelId,
+    sub_id: subId,
+    network: insert.network_name,
+    click_id: clickId,
+  });
 }
 
 export { handler as GET, handler as POST };

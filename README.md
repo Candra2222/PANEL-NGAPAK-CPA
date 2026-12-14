@@ -23,6 +23,7 @@ Detail lengkap: lihat [rdp.md](./rdp.md).
 2. Masuk ke **SQL Editor**.
 3. Jalankan skrip **`supabase/schema.sql`** (buat semua tabel, trigger, RLS, dan publish Realtime).
 4. Opsional: jalankan **`supabase/seed.sql`** untuk data contoh, atau biarkan kosong (password awal dibuat otomatis dari env).
+5. Jika database sudah lebih dulu ada (upgrade), jalankan file di **`supabase/migrations/`** berurutan — mis. `003_imonetizeit.sql` untuk kolom `network_name`, `panels.imi_smartlink_url`, dan tabel `imi_smartlinks`, lalu `004_smartlink_click_id.sql` untuk kolom `click_id`.
 
 ## 3. Konfigurasi Environment
 
@@ -41,6 +42,9 @@ Isi `.env.local`:
 | `INITIAL_MONITOR_PASSWORD` | Password awal Panel 3 (dipakai saat tabel `monitor_access` masih kosong) |
 | `REDIRECT_DOMAIN` | Domain redirect, mis. `fumifun.sbs` |
 | `REDIRECT_DOMAINS` | (opsional) Daftar domain dipisah koma untuk opsi pilihan member |
+| `IMONETIZEIT_CLIENT_ID` | (opsional) Client ID / user ID akun iMonetizeIt untuk integrasi API |
+| `IMONETIZEIT_API_KEY` | (opsional) API key iMonetizeIt (menu profil member) |
+| `IMONETIZEIT_POSTBACK_BASE` | (opsional) Endpoint postback iMonetizeIt; default `https://REDIRECT_DOMAIN/api/postback` |
 | `POSTBACK_TOKEN` | (opsional) Token pengaman endpoint postback |
 
 > Jangan pernah commit `.env.local`. File tersebut sudah dikecualikan di `.gitignore`.
@@ -72,6 +76,35 @@ Content-Type: application/json
 - Jika `POSTBACK_TOKEN` diset, sertakan header `x-postback-token: <token>`.
 - `sub_id` dicocokkan ke tabel `panels`; jika tidak cocok tetap disimpan dengan `panel_id = null` (Unmatched) untuk dicek admin.
 - Rate limit: 60 request/menit per IP.
+
+### Postback dari iMonetizeIt
+
+Smartlink iMonetizeIt memakai `token1 = Sub ID` dan postback URL yang dibuat otomatis dari panel admin:
+
+```
+GET /api/postback?network=iMonetizeIt&sub_id=<token_1>&earning=<payout>&country=<country>&click_id=<click_id>
+```
+
+- Parameter `network` (default `Trafee`) menentukan kolom `network_name` pada konversi, dipakai filter di halaman Monitor.
+- Endpoint menerima `sub_id`, `token_1`, atau `token1` sebagai Sub ID.
+- Parameter `click_id` (opsional) disimpan di `conversions.click_id` untuk atribusi per click.
+
+Endpoint juga bisa diarahkan ke **Supabase Edge Function** `supabase/functions/postback` (set `IMONETIZEIT_POSTBACK_BASE` ke URL function). Contoh URL yang dipakai smartlink:
+
+```
+https://nnrjaxykyjxkuggbogri.supabase.co/functions/v1/postback?network=iMonetizeIt&sub_id=<token_1>&earning=<payout>&country=<country>&click_id=<click_id>
+```
+
+### Smartlink iMonetizeIt
+
+Menu **Admin → Smartlink iMonetizeIt** punya dua cara memasang smartlink ke member:
+
+1. **Paste URL** — salin smartlink yang sudah dibuat di dashboard iMonetizeIt. Tidak memanggil API, jadi tetap bisa dipakai walaupun `POST /v1/smartlink` gagal. Click ID otomatis diambil dari parameter `?click_id=` pada URL bila field dikosongkan.
+2. **Buat via API** — panel memanggil `POST /v1/smartlink`, menyimpan URL hasilnya, lalu memasangnya ke member.
+
+Keduanya mendukung **Click ID** (field `click_id` di API iMonetizeIt) yang dikirim saat create/update, disimpan di `imi_smartlinks.click_id`, ditampilkan di tabel admin, dan diteruskan ke postback lewat placeholder `<click_id>`. Tombol edit di tabel bisa mengubah URL/Click ID; URL baru otomatis disinkronkan ke `panels.imi_smartlink_url`.
+
+Anggota panel baru bisa memilih network iMonetizeIt saat generate link setelah admin memasang smartlink untuk Sub ID tersebut.
 
 ### Redirect Link
 

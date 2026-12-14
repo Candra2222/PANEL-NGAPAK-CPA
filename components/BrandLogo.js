@@ -59,6 +59,7 @@ const BROWSER_ICONS = {
 
 const NETWORK_LOGOS = {
   Trafee: "/trafee.png",
+  iMonetizeIt: "/imo.png",
 };
 
 function ChromeBrand({ size = 16, title }) {
@@ -100,8 +101,32 @@ export function BrowserLogo({ browser, size = 16 }) {
 
 export function NetworkLogo({ network, size = 16 }) {
   const src = NETWORK_LOGOS[network];
-  if (!src) return <span className="text-muted text-xs">{network}</span>;
-  return <img src={src} width={size} height={size} alt={network} title={network} style={{ objectFit: "contain" }} />;
+  if (!src) {
+    const label =
+      network === "iMonetizeIt" ? "iMI" : network === "All Network" ? "ALL" : network;
+    return (
+      <span
+        className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold bg-surface-2 border border-line text-muted"
+        title={network}
+      >
+        {label}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={network}
+      title={network}
+      style={{
+        height: size,
+        width: "auto",
+        objectFit: "contain",
+        display: "inline-block",
+        verticalAlign: "middle",
+      }}
+    />
+  );
 }
 
 export function flagEmoji(country) {

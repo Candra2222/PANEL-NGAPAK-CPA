@@ -316,15 +316,28 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+const REDIRECT_COLS =
+  "id, panel_id, sub_id, destination_url, link_name, og_title, og_description, og_image, redirect_mode, landing_page";
+const REDIRECT_COLS_WITH_NETWORK = `${REDIRECT_COLS}, network_name`;
+
 export async function GET(request, { params }) {
   const { slug } = await params;
   const supabase = supabaseAdmin();
 
-  const { data: redirect, error } = await supabase
+  let { data: redirect, error } = await supabase
     .from("redirects")
-    .select("id, panel_id, sub_id, destination_url, link_name, og_title, og_description, og_image, redirect_mode, landing_page")
+    .select(REDIRECT_COLS_WITH_NETWORK)
     .eq("slug", slug)
     .maybeSingle();
+
+  if (error) {
+    // Fallback bila migration 003 (kolom network_name) belum dijalankan.
+    ({ data: redirect, error } = await supabase
+      .from("redirects")
+      .select(REDIRECT_COLS)
+      .eq("slug", slug)
+      .maybeSingle());
+  }
 
   if (error || !redirect) {
     return new NextResponse("Not Found", { status: 404 });
@@ -357,9 +370,14 @@ export async function GET(request, { params }) {
         browser_app: info.browser,
         os_device: info.os,
         app: info.app,
+        network_name: redirect.network_name || "Trafee",
       };
       let { error: insertError } = await supabase.from("traffic_logs").insert(row);
-      if (insertError) {
+      if (insertError && /network_name/i.test(insertError.message || "")) {
+        const fallback = { ...row };
+        delete fallback.network_name;
+        await supabase.from("traffic_logs").insert(fallback);
+      } else if (insertError) {
         const fallback = { ...row };
         delete fallback.region;
         delete fallback.city;

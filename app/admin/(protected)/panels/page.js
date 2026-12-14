@@ -20,6 +20,8 @@ export default function AdminPanels() {
   const [resetFor, setResetFor] = useState(null);
   const [resetPw, setResetPw] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editFor, setEditFor] = useState(null);
+  const [editUrl, setEditUrl] = useState("");
 
   const [form, setForm] = useState({
     smartlink_url: "",
@@ -162,6 +164,42 @@ export default function AdminPanels() {
     }
   };
 
+  const editSmartlink = (id) => {
+    const p = panels.find((x) => x.id === id);
+    if (!p) return;
+    setEditFor(id);
+    setEditUrl(p.smartlink_url || "");
+  };
+
+  const confirmEdit = async (e) => {
+    e.preventDefault();
+    if (!editUrl.trim()) {
+      pushToast({ title: "URL wajib diisi", body: "URL Smartlink tidak boleh kosong.", tone: "red" });
+      return;
+    }
+    if (!isValidUrl(editUrl.trim())) {
+      pushToast({ title: "URL tidak valid", body: "Pastikan berupa URL lengkap (http/https).", tone: "red" });
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await api(`/api/admin/panels/${editFor}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update-smartlink", smartlink_url: editUrl.trim() }),
+      });
+      const subId = panels.find((x) => x.id === editFor)?.sub_id;
+      setPanels((prev) => prev.map((x) => (x.id === editFor ? { ...x, smartlink_url: data.smartlink_url } : x)));
+      setEditFor(null);
+      setEditUrl("");
+      pushToast({ title: "Smartlink diperbarui", body: subId });
+    } catch (err) {
+      pushToast({ title: "Gagal", body: err.message, tone: "red" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const activeCount = panels.filter((p) => p.is_active).length;
   const totalClicks = panels.reduce((s, p) => s + p.clicks, 0);
 
@@ -231,6 +269,13 @@ export default function AdminPanels() {
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => editSmartlink(p.id)}
+                        className="p-2 rounded-lg text-muted hover:text-sky-400 hover:bg-sky-500/10 transition-colors"
+                        title="Edit Smartlink"
+                      >
+                        <Icon name="edit" className="w-4 h-4" />
+                      </button>
                       <button
                         onClick={() => resetPassword(p.id)}
                         className="p-2 rounded-lg text-muted hover:text-emerald hover:bg-emerald/10 transition-colors"
@@ -395,6 +440,43 @@ export default function AdminPanels() {
                 className="px-4 py-2 rounded-lg bg-emerald text-navy text-sm font-bold hover:bg-emerald-dim transition-colors disabled:opacity-60"
               >
                 {busy ? "Menyimpan..." : "Simpan Password"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {editFor && (
+        <Modal title="Edit Smartlink URL" onClose={() => setEditFor(null)}>
+          <form onSubmit={confirmEdit} className="space-y-4">
+            <div className="bg-navy border border-line rounded-lg px-3.5 py-3 text-xs text-muted">
+              Ubah URL Smartlink untuk{" "}
+              <span className="font-mono text-emerald font-semibold">{(panels.find((x) => x.id === editFor) || {}).sub_id}</span>.
+              URL baru akan digunakan untuk semua redirect link yang sudah ada.
+            </div>
+            <Field label="URL Smartlink Baru">
+              <input
+                value={editUrl}
+                onChange={(e) => setEditUrl(e.target.value)}
+                placeholder="https://smartlink.trafee.com/click?...&sub_id=..."
+                className={`${inputCls} font-mono text-xs`}
+                autoFocus
+              />
+            </Field>
+            <div className="flex gap-2 justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setEditFor(null)}
+                className="px-4 py-2 rounded-lg border border-line text-sm font-semibold text-muted hover:text-foreground transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-4 py-2 rounded-lg bg-emerald text-navy text-sm font-bold hover:bg-emerald-dim transition-colors disabled:opacity-60"
+              >
+                {busy ? "Menyimpan..." : "Simpan Smartlink"}
               </button>
             </div>
           </form>

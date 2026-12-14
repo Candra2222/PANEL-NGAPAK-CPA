@@ -1,7 +1,7 @@
 import { error, json, requireSession } from "@/lib/api";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
-import { randomPassword } from "@/lib/links";
+import { randomPassword, isValidUrl } from "@/lib/links";
 import { countSumWhere } from "@/lib/aggregate";
 
 export async function GET(_request, { params }) {
@@ -108,6 +108,19 @@ export async function PATCH(request, { params }) {
       .eq("id", id);
     if (updateError) return error("Gagal membuat password.", 500, { detail: updateError.message });
     return json({ ok: true, sub_id: panel.sub_id, password: newPassword });
+  }
+
+  // Edit smartlink URL
+  if (body.action === "update-smartlink") {
+    const newUrl = typeof body.smartlink_url === "string" ? body.smartlink_url.trim() : "";
+    if (!newUrl) return error("URL Smartlink wajib diisi.", 400);
+    if (!isValidUrl(newUrl)) return error("URL Smartlink tidak valid.", 400);
+    const { error: updateError } = await supabase
+      .from("panels")
+      .update({ smartlink_url: newUrl })
+      .eq("id", id);
+    if (updateError) return error("Gagal mengubah smartlink.", 500, { detail: updateError.message });
+    return json({ ok: true, smartlink_url: newUrl });
   }
 
   return error("Aksi tidak dikenal.", 400);

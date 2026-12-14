@@ -4,10 +4,11 @@ import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Shell from "@/components/Shell";
 import { MonitorCtx } from "./monitor-context";
-import { CountryFlag } from "@/components/BrandLogo";
+import { CountryFlag, NetworkLogo } from "@/components/BrandLogo";
 import { isAuthed } from "@/lib/auth";
 import { formatCurrency, formatNumber, USD_TO_IDR } from "@/lib/mock-data";
 import { todayISO } from "@/lib/conversion-day";
+import { NETWORKS } from "@/lib/networks";
 
 const nav = [];
 
@@ -82,10 +83,30 @@ function CountryCard() {
 }
 
 function SidebarWidgets({ currency }) {
-  const { view, setView } = useContext(MonitorCtx);
+  const { view, setView, network, setNetwork } = useContext(MonitorCtx);
+
+  const networkOptions = [{ key: "all", label: "All" }, ...NETWORKS];
 
   return (
     <div className="space-y-3">
+      <div className="bg-surface-2 border border-line rounded-lg p-3">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-muted mb-2">Network</div>
+        <div className="flex rounded-lg border border-line overflow-hidden">
+          {networkOptions.map((item) => (
+            <button
+              key={item.key}
+              onClick={() => setNetwork(item.key)}
+              title={item.label}
+              className={`flex-1 py-1.5 flex items-center justify-center text-[11px] font-bold transition-colors ${
+                network === item.key ? "bg-emerald text-navy" : "bg-surface text-muted hover:text-foreground"
+              }`}
+            >
+              {item.key === "all" ? item.label : <NetworkLogo network={item.key} size={16} />}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="flex rounded-lg border border-line overflow-hidden">
         <button
           onClick={() => setView("realtime")}
@@ -115,6 +136,7 @@ export default function MonitorLayout({ children }) {
   const router = useRouter();
   const [currency, setCurrency] = useState("USD");
   const [idrRate, setIdrRate] = useState(USD_TO_IDR);
+  const [network, setNetwork] = useState("all");
   const [view, setView] = useState("realtime");
   const [overview, setOverview] = useState(null);
   const [range, setRange] = useState("today");
@@ -130,8 +152,9 @@ export default function MonitorLayout({ children }) {
     } else {
       params.set("range", range);
     }
+    if (network && network !== "all") params.set("network", network);
     return params;
-  }, [view, range, reportFrom, reportTo]);
+  }, [view, range, reportFrom, reportTo, network]);
 
   const refreshOverview = useCallback(async () => {
     try {
@@ -164,7 +187,7 @@ export default function MonitorLayout({ children }) {
   const totalEarning = overview?.totals?.earning ?? 0;
 
   return (
-    <MonitorCtx.Provider value={{ currency, setCurrency, idrRate, setIdrRate, view, setView, overview, refreshOverview, range, setRange, reportFrom, setReportFrom, reportTo, setReportTo }}>
+    <MonitorCtx.Provider value={{ currency, setCurrency, idrRate, setIdrRate, network, setNetwork, view, setView, overview, refreshOverview, range, setRange, reportFrom, setReportFrom, reportTo, setReportTo }}>
       <Shell
         brand="CPA Link Panel"
         sub="Realtime Monitor"

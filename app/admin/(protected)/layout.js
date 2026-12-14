@@ -8,6 +8,7 @@ import { checkSession } from "@/lib/auth";
 const nav = [
   { href: "/admin/dashboard", icon: "dashboard", label: "Dashboard" },
   { href: "/admin/panels", icon: "users", label: "Sub ID / Member" },
+  { href: "/admin/imonetizeit", icon: "link", label: "Smartlink iMonetizeIt" },
   { href: "/admin/domains", icon: "globe", label: "Domain / DNS" },
   { href: "/admin/monitor-access", icon: "monitor", label: "Password Monitor" },
   { href: "/admin/change-password", icon: "key", label: "Ganti Password Admin" },
