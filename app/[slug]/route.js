@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { normalizeVideoUrl, DEFAULT_VIDEO_URL } from "@/lib/links";
 
 const BOT_RE =
   /(bot|crawler|spider|preview|facebookexternalhit|facebookcatalog|meta-externalagent|googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|sogou|exabot|facebot|ia_archiver|twitterbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|pinterest|pinterestbot|tumblr|linkedinbot|vkshare|applebot|bytespider|semrushbot|ahrefsbot|google-inspectiontool|tiktok|redditbot|outbrain|pocket|embeds)/i;
@@ -184,7 +185,7 @@ const SPINNER_LANG = {
   sw: { searching: 'Inatafuta mwenzi', in: 'katika', preparing: 'Kuandaa wasifu wako...' },
 };
 
-function spinnerHtml(redirect, city) {
+function spinnerHtml(redirect, city, videoSrc) {
   const url = redirect.destination_url || "";
   const cityName = city || "...";
   return `<!DOCTYPE html>
@@ -251,7 +252,7 @@ function spinnerHtml(redirect, city) {
 <body>
   <div class="bg">
     <video autoplay muted loop playsinline>
-      <source src="/direck/6.mp4" type="video/mp4">
+      <source src="${escapeHtml(videoSrc)}"${/\.mp4(?:[?#]|$)/i.test(videoSrc) ? ' type="video/mp4"' : ""}>
     </video>
   </div>
   <div class="overlay">
@@ -316,32 +317,31 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-const REDIRECT_COLS =
+const REDIRECT_COLS_BASE =
   "id, panel_id, sub_id, destination_url, link_name, og_title, og_description, og_image, redirect_mode, landing_page";
-const REDIRECT_COLS_WITH_NETWORK = `${REDIRECT_COLS}, network_name`;
+const REDIRECT_COLS_WITH_NETWORK = `${REDIRECT_COLS_BASE}, network_name, video_url`;
+const REDIRECT_COLS_WITHOUT_VIDEO = `${REDIRECT_COLS_BASE}, network_name`;
 
 export async function GET(request, { params }) {
   const { slug } = await params;
   const supabase = supabaseAdmin();
 
-  let { data: redirect, error } = await supabase
-    .from("redirects")
-    .select(REDIRECT_COLS_WITH_NETWORK)
-    .eq("slug", slug)
-    .maybeSingle();
-
-  if (error) {
-    // Fallback bila migration 003 (kolom network_name) belum dijalankan.
-    ({ data: redirect, error } = await supabase
-      .from("redirects")
-      .select(REDIRECT_COLS)
-      .eq("slug", slug)
-      .maybeSingle());
+  let redirect = null;
+  let error = null;
+  for (const cols of [REDIRECT_COLS_WITH_NETWORK, REDIRECT_COLS_WITHOUT_VIDEO, REDIRECT_COLS_BASE]) {
+    const res = await supabase.from("redirects").select(cols).eq("slug", slug).maybeSingle();
+    redirect = res.data;
+    error = res.error;
+    if (!error) break;
+    // Fallback bila migration 003/005 (network_name / video_url) belum dijalankan.
+    if (!/video_url|network_name/i.test(error.message || "")) break;
   }
 
   if (error || !redirect) {
     return new NextResponse("Not Found", { status: 404 });
   }
+
+  const videoSrc = normalizeVideoUrl(redirect.video_url) || DEFAULT_VIDEO_URL;
 
   const ua = request.headers.get("user-agent") || "";
 
@@ -392,6 +392,9 @@ export async function GET(request, { params }) {
   if (redirect.redirect_mode === "live" || redirect.landing_page === "live") {
     const liveUrl = new URL("/live", request.url);
     liveUrl.searchParams.set("dest", destination);
+    if (videoSrc !== DEFAULT_VIDEO_URL) {
+      liveUrl.searchParams.set("v", videoSrc);
+    }
     const originalParams = new URL(request.url).searchParams;
     for (const [key, value] of originalParams.entries()) {
       if (key !== "dest") {
@@ -407,7 +410,7 @@ export async function GET(request, { params }) {
       const loc = await resolveCity(info.ip, request.headers);
       city = loc ? loc.city : null;
     } catch {}
-    return new Response(spinnerHtml(redirect, city), {
+    return new Response(spinnerHtml(redirect, city, videoSrc), {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
     });
   }

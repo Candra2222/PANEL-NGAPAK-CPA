@@ -68,6 +68,7 @@ create table if not exists public.redirects (
   redirect_mode text not null default 'direct',
   link_type text not null default 'img',
   landing_page text not null default '',
+  video_url text not null default '',
   network_name text not null default 'Trafee',
   clicks integer not null default 0,
   created_at timestamptz not null default now()

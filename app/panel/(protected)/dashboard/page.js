@@ -8,7 +8,7 @@ import { Icon } from "@/components/icons";
 import { pushToast } from "@/components/ToastStack";
 import { getAuthedData } from "@/lib/auth";
 import { formatNumber, fullLink } from "@/lib/mock-data";
-import { randomSubdomainPrefix } from "@/lib/links";
+import { randomSubdomainPrefix, VIDEO_PRESETS, DEFAULT_VIDEO_URL } from "@/lib/links";
 import { NETWORKS, DEFAULT_NETWORK, networkBadgeClass } from "@/lib/networks";
 import { NetworkLogo } from "@/components/BrandLogo";
 
@@ -35,6 +35,7 @@ export default function PanelDashboard() {
     domain: defaultDomain,
     redirect_mode: "direct",
     network: DEFAULT_NETWORK,
+    video_url: DEFAULT_VIDEO_URL,
     og_title: "",
     og_description: "",
     og_image: "",
@@ -47,6 +48,7 @@ export default function PanelDashboard() {
     domain: defaultDomain,
     redirect_mode: "direct",
     network: DEFAULT_NETWORK,
+    video_url: DEFAULT_VIDEO_URL,
     use_subdomain: false,
     subdomain_example: "",
   });
@@ -88,6 +90,7 @@ export default function PanelDashboard() {
           domain: single.domain,
           redirect_mode: mode,
           network: single.network,
+          video_url: single.video_url,
           og_title: single.og_title,
           og_description: single.og_description,
           og_image: single.og_image,
@@ -135,6 +138,7 @@ export default function PanelDashboard() {
           domain: bulk.domain,
           redirect_mode: bulk.redirect_mode,
           network: bulk.network,
+          video_url: bulk.video_url,
           use_subdomain: bulk.use_subdomain,
         }),
       });
@@ -277,6 +281,9 @@ export default function PanelDashboard() {
                   label="Img"
                 />
                 <RedirectModeField value={single.redirect_mode} onChange={(v) => setSingle({ ...single, redirect_mode: v })} />
+                {(single.redirect_mode === "spinner" || single.redirect_mode === "live") && (
+                  <VideoPicker value={single.video_url} onChange={(v) => setSingle({ ...single, video_url: v })} />
+                )}
                 <Field label="OG Title">
                   <input value={single.og_title} onChange={(e) => setSingle({ ...single, og_title: e.target.value })} placeholder="Judul preview saat dibagikan" className={inputCls} />
                 </Field>
@@ -330,6 +337,9 @@ export default function PanelDashboard() {
                   label="Bulk"
                 />
                 <RedirectModeField value={bulk.redirect_mode} onChange={(v) => setBulk({ ...bulk, redirect_mode: v })} />
+                {(bulk.redirect_mode === "spinner" || bulk.redirect_mode === "live") && (
+                  <VideoPicker value={bulk.video_url} onChange={(v) => setBulk({ ...bulk, video_url: v })} />
+                )}
                 <p className="text-xs text-muted -mt-1">
                   Cukup set jumlah link & pilih domain — {Math.max(1, parseInt(bulk.count, 10) || 1)} link langsung dibuat dengan slug acak, Sub ID & Smartlink otomatis tertanam.
                 </p>
@@ -375,10 +385,10 @@ export default function PanelDashboard() {
                     <td className="px-5 py-3">
                       <div className="font-semibold font-mono text-xs text-emerald">{l.sub_id}</div>
                       {l.redirect_mode === "spinner" && (
-                        <div className="text-[10px] text-amber-300 mt-0.5">spinner 3s</div>
+                        <div className="text-[10px] text-amber-300 mt-0.5">spinner 3s · {videoLabel(l.video_url)}</div>
                       )}
                       {l.redirect_mode === "live" && (
-                        <div className="text-[10px] text-sky-300 mt-0.5">live stream</div>
+                        <div className="text-[10px] text-sky-300 mt-0.5">live stream · {videoLabel(l.video_url)}</div>
                       )}
                     </td>
                     <td className="px-5 py-3">
@@ -516,6 +526,9 @@ export default function PanelDashboard() {
               <Row label="Sub ID" value={preview.sub_id} mono />
               <Row label="Network" value={preview.network_name || "Trafee"} />
               <Row label="Mode Redirect" value={preview.redirect_mode === "spinner" ? "Spinner 3 detik" : preview.redirect_mode === "live" ? "Live Stream" : "Langsung redirect"} />
+              {(preview.redirect_mode === "spinner" || preview.redirect_mode === "live") && (
+                <Row label="Video Redirect" value={videoLabel(preview.video_url)} />
+              )}
               <div>
                 <div className="text-xs text-muted mb-1">Link</div>
                 <div className="flex items-center gap-2">
@@ -600,7 +613,7 @@ function RedirectModeField({ value, onChange }) {
       </div>
       {value === "spinner" && (
         <p className="text-[11px] text-amber-300 mt-1.5">
-          Aman diposting di FB, IG, Threads &amp; aplikasi lain — video BG + "Mencari pasangan" + kota dari IP visitor. Multi bahasa otomatis.
+          Aman diposting di FB, IG, Threads &amp; aplikasi lain — video BG + &quot;Mencari pasangan&quot; + kota dari IP visitor. Multi bahasa otomatis.
         </p>
       )}
       {value === "live" && (
@@ -608,6 +621,70 @@ function RedirectModeField({ value, onChange }) {
           Link akan menampilkan halaman live stream sebelum redirect ke smartlink. Cocok untuk CPL &amp; CPA offer.
         </p>
       )}
+    </div>
+  );
+}
+
+function videoLabel(url) {
+  const preset = VIDEO_PRESETS.find((p) => p.url === url);
+  if (preset) return preset.label;
+  if (url) return "Custom";
+  return "Video 6 (default)";
+}
+
+function VideoPicker({ value, onChange }) {
+  const [customMode, setCustomMode] = useState(() => !VIDEO_PRESETS.some((p) => p.url === value));
+
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-muted mb-1.5 uppercase tracking-wide">Video Redirect</label>
+      <div className="grid grid-cols-3 gap-2">
+        {VIDEO_PRESETS.map((p) => (
+          <button
+            key={p.key}
+            type="button"
+            onClick={() => {
+              setCustomMode(false);
+              onChange(p.url);
+            }}
+            title={`Pakai ${p.label}`}
+            className={`rounded-lg border overflow-hidden transition-colors ${
+              !customMode && value === p.url ? "border-emerald ring-2 ring-emerald/20" : "border-line hover:border-emerald/40"
+            }`}
+          >
+            <video
+              src={p.url}
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              className="w-full h-16 object-cover bg-navy pointer-events-none"
+              aria-hidden="true"
+            />
+            <span className="block py-1.5 text-[11px] font-bold bg-surface-2">{p.label}</span>
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => setCustomMode(true)}
+        className={`mt-2 w-full py-2 px-2 rounded-lg border text-[11px] font-bold transition-colors ${
+          customMode ? "border-emerald text-emerald bg-emerald/10" : "border-line text-muted hover:text-foreground"
+        }`}
+      >
+        Custom URL
+      </button>
+      {customMode && (
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="https://...video.mp4 atau /direck/5.mp4"
+          className={`${inputCls} mt-2`}
+        />
+      )}
+      <p className="text-[11px] text-muted/70 mt-1.5">
+        Dipakai di halaman spinner &amp; live. Kosong = Video 6 (default).
+      </p>
     </div>
   );
 }

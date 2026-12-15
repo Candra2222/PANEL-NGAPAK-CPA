@@ -1,6 +1,6 @@
 import { error, json, requireSession } from "@/lib/api";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { isValidUrl, randomSlug, randomSubdomainPrefix, redirectDomain, SUBDOMAIN_PREFIX_RE } from "@/lib/links";
+import { isValidUrl, normalizeVideoUrl, randomSlug, randomSubdomainPrefix, redirectDomain, SUBDOMAIN_PREFIX_RE } from "@/lib/links";
 import { countSumWhere } from "@/lib/aggregate";
 import { normalizeNetwork } from "@/lib/networks";
 
@@ -9,10 +9,34 @@ const MAX_SLUG_LEN = 64;
 
 const PANEL_COLS = "id, sub_id, panel_name, smartlink_url, imi_smartlink_url, is_active";
 const PANEL_COLS_FALLBACK = "id, sub_id, panel_name, smartlink_url, is_active";
-const REDIRECT_COLS =
-  "id, sub_id, slug, link_name, og_title, og_description, og_image, domain, redirect_mode, landing_page, link_type, network_name, clicks, created_at";
-const REDIRECT_COLS_FALLBACK =
+const REDIRECT_COLS_BASE =
   "id, sub_id, slug, link_name, og_title, og_description, og_image, domain, redirect_mode, landing_page, link_type, clicks, created_at";
+const REDIRECT_COLS = `${REDIRECT_COLS_BASE}, network_name, video_url`;
+const REDIRECT_COLS_NO_VIDEO = `${REDIRECT_COLS_BASE}, network_name`;
+
+/** Ambil redirects dengan fallback kalau migration 003/005 belum dijalankan. */
+async function loadRedirects(supabase, panelId) {
+  let lastError = null;
+  for (const cols of [REDIRECT_COLS, REDIRECT_COLS_NO_VIDEO, REDIRECT_COLS_BASE]) {
+    const res = await supabase
+      .from("redirects")
+      .select(cols)
+      .eq("panel_id", panelId)
+      .order("created_at", { ascending: false });
+    if (!res.error) return res;
+    lastError = res.error;
+    if (!/video_url|network_name/i.test(res.error.message || "")) break;
+  }
+  return { data: null, error: lastError };
+}
+
+function stripColumn(rows, column) {
+  return rows.map((row) => {
+    const copy = { ...row };
+    delete copy[column];
+    return copy;
+  });
+}
 
 /** Ambil panel; fallback kalau kolom imi_smartlink_url belum ada (migration 003 belum dijalankan). */
 async function loadPanel(supabase, id) {
@@ -35,18 +59,7 @@ export async function GET() {
   if (panelError) return error("Gagal memuat member.", 500);
   if (!panel || !panel.is_active) return error("Akun member dinonaktifkan.", 403);
 
-  let redirectsRes = await supabase
-    .from("redirects")
-    .select(REDIRECT_COLS)
-    .eq("panel_id", session.panel_id)
-    .order("created_at", { ascending: false });
-  if (redirectsRes.error) {
-    redirectsRes = await supabase
-      .from("redirects")
-      .select(REDIRECT_COLS_FALLBACK)
-      .eq("panel_id", session.panel_id)
-      .order("created_at", { ascending: false });
-  }
+  const redirectsRes = await loadRedirects(supabase, session.panel_id);
 
   const [statsAgg] = await Promise.all([
     countSumWhere("conversions", "earning", (q) => q.eq("panel_id", session.panel_id)),
@@ -95,6 +108,13 @@ export async function POST(request) {
       : "";
   const baseDomain = domain || redirectDomain();
   const redirectMode = body.redirect_mode === "spinner" ? "spinner" : body.redirect_mode === "live" ? "live" : "direct";
+  const videoUrl = normalizeVideoUrl(body.video_url);
+  if (typeof body.video_url === "string" && body.video_url.trim() && !videoUrl) {
+    return error(
+      "URL video tidak valid. Gunakan Video 4/5/6, path /direck/5.mp4, atau URL http(s) berekstensi video.",
+      400
+    );
+  }
   const ogTitle = typeof body.og_title === "string" ? body.og_title.trim().slice(0, 200) : "";
   const ogDescription = typeof body.og_description === "string" ? body.og_description.trim().slice(0, 500) : "";
   const ogImage = typeof body.og_image === "string" ? body.og_image.trim().slice(0, 1000) : "";
@@ -151,24 +171,39 @@ export async function POST(request) {
       domain: rowDomain,
       redirect_mode: redirectMode,
       landing_page: redirectMode === "live" ? "live" : "",
+      video_url: videoUrl,
       link_type: type,
       network_name: network,
     });
   }
 
-  const insert = supabase
-    .from("redirects")
-    .insert(rows)
-    .select(
-      "id, sub_id, slug, link_name, domain, redirect_mode, landing_page, link_type, network_name, clicks, created_at"
-    );
-  let { data: created, error: insertError } = await insert;
-  if (insertError && /network_name/i.test(insertError.message || "")) {
-    const fallbackRows = rows.map(({ network_name, ...rest }) => rest);
-    ({ data: created, error: insertError } = await supabase
-      .from("redirects")
-      .insert(fallbackRows)
-      .select("id, sub_id, slug, link_name, domain, redirect_mode, landing_page, link_type, clicks, created_at"));
+  let insertRows = rows;
+  let selectCols =
+    "id, sub_id, slug, link_name, domain, redirect_mode, landing_page, link_type, network_name, video_url, clicks, created_at";
+  let created = null;
+  let insertError = null;
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await supabase.from("redirects").insert(insertRows).select(selectCols);
+    if (!res.error) {
+      created = res.data;
+      insertError = null;
+      break;
+    }
+    insertError = res.error;
+    const msg = insertError.message || "";
+    let stripped = false;
+    if (/video_url/i.test(msg)) {
+      insertRows = stripColumn(insertRows, "video_url");
+      selectCols = selectCols.replace(", video_url", "");
+      stripped = true;
+    }
+    if (/network_name/i.test(msg)) {
+      insertRows = stripColumn(insertRows, "network_name");
+      selectCols = selectCols.replace(", network_name", "");
+      stripped = true;
+    }
+    if (!stripped) break;
   }
   if (insertError) return error("Gagal membuat link.", 500, { detail: insertError.message });
 

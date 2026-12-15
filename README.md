@@ -23,7 +23,7 @@ Detail lengkap: lihat [rdp.md](./rdp.md).
 2. Masuk ke **SQL Editor**.
 3. Jalankan skrip **`supabase/schema.sql`** (buat semua tabel, trigger, RLS, dan publish Realtime).
 4. Opsional: jalankan **`supabase/seed.sql`** untuk data contoh, atau biarkan kosong (password awal dibuat otomatis dari env).
-5. Jika database sudah lebih dulu ada (upgrade), jalankan file di **`supabase/migrations/`** berurutan — mis. `003_imonetizeit.sql` untuk kolom `network_name`, `panels.imi_smartlink_url`, dan tabel `imi_smartlinks`, lalu `004_smartlink_click_id.sql` untuk kolom `click_id`.
+5. Jika database sudah lebih dulu ada (upgrade), jalankan file di **`supabase/migrations/`** berurutan — mis. `003_imonetizeit.sql` untuk kolom `network_name`, `panels.imi_smartlink_url`, dan tabel `imi_smartlinks`, `004_smartlink_click_id.sql` untuk kolom `click_id`, lalu `005_video_redirect.sql` untuk kolom `redirects.video_url`.
 
 ## 3. Konfigurasi Environment
 
@@ -115,6 +115,7 @@ GET /[slug]     (mis. https://fumifun.sbs/penawaran-agustus)
 - Bot/crawler/preview → HTML dengan meta OG.
 - Browser manusia → catat `traffic_logs` lalu redirect 302 (atau mode spinner bila diatur).
 - Mode `spinner` = tampil halaman spinner 0.2 detik sebelum pindah (untuk angka klik yang lebih akurat).
+- Mode `spinner` & `live` memakai video background yang bisa dipilih saat generate link di Panel 2 (**Video 4 / 5 / 6** atau **Custom URL**). Pilihan disimpan di `redirects.video_url`; link lama/kosong otomatis memakai `/direck/6.mp4`. Custom URL harus `http(s)://...` atau path root seperti `/direck/5.mp4`.
 
 ## 6. Alur Setup Baru (Admin)
 

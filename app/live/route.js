@@ -1,3 +1,5 @@
+import { normalizeVideoUrl, DEFAULT_VIDEO_URL } from "@/lib/links";
+
 function escapeAttr(value) {
   return String(value || "")
     .replace(/&/g, "&amp;")
@@ -11,9 +13,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const dest = searchParams.get("dest") || "#";
+  const videoSrc = normalizeVideoUrl(searchParams.get("v")) || DEFAULT_VIDEO_URL;
   const extraParams = [];
   for (const [key, value] of searchParams.entries()) {
-    if (key !== "dest") {
+    if (key !== "dest" && key !== "v") {
       extraParams.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
     }
   }
@@ -117,7 +120,7 @@ export async function GET(request) {
 
 <div data-area="video" class="relative w-full h-full overflow-hidden bg-gradient-to-br from-[#0f0c29] via-[#302b63] to-[#24243e] lg:w-[400px] lg:h-[min(88vh,820px)] lg:rounded-[20px] lg:shadow-[0_20px_80px_rgba(0,0,0,0.7)]">
     <video class="w-full h-full object-cover block" autoplay muted loop playsinline>
-        <source src="/direck/6.mp4" type="video/mp4">
+        <source src="${escapeAttr(videoSrc)}"${/\.mp4(?:[?#]|$)/i.test(videoSrc) ? ' type="video/mp4"' : ""}>
     </video>
     <div class="absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/65 pointer-events-none lg:rounded-[20px]"></div>
 
