@@ -284,15 +284,31 @@ export default function PanelDashboard() {
                 {(single.redirect_mode === "spinner" || single.redirect_mode === "live") && (
                   <VideoPicker value={single.video_url} onChange={(v) => setSingle({ ...single, video_url: v })} />
                 )}
-                <Field label="OG Title">
-                  <input value={single.og_title} onChange={(e) => setSingle({ ...single, og_title: e.target.value })} placeholder="Judul preview saat dibagikan" className={inputCls} />
+                <Field
+                  label="OG Title"
+                  right={<span className="text-[10px] text-muted/70">{single.og_title.length}/200</span>}
+                >
+                  <input value={single.og_title} onChange={(e) => setSingle({ ...single, og_title: e.target.value })} maxLength={200} placeholder="Judul preview saat dibagikan" className={inputCls} />
                 </Field>
-                <Field label="OG Description">
-                  <textarea value={single.og_description} onChange={(e) => setSingle({ ...single, og_description: e.target.value })} className={`${inputCls} resize-none`} rows={2} placeholder="Deskripsi preview" />
+                <Field
+                  label="OG Description"
+                  right={<span className="text-[10px] text-muted/70">{single.og_description.length}/500</span>}
+                >
+                  <textarea value={single.og_description} onChange={(e) => setSingle({ ...single, og_description: e.target.value })} maxLength={500} className={`${inputCls} resize-none`} rows={2} placeholder="Deskripsi preview" />
                 </Field>
-                <Field label="OG Image URL">
-                  <input value={single.og_image} onChange={(e) => setSingle({ ...single, og_image: e.target.value })} placeholder="https://...gambar.jpg" className={inputCls} />
+                <Field
+                  label="OG Image URL"
+                  right={<span className="text-[10px] text-muted/70">{single.og_image.length}/1000</span>}
+                >
+                  <input value={single.og_image} onChange={(e) => setSingle({ ...single, og_image: e.target.value })} maxLength={1000} placeholder="https://...gambar.jpg" className={inputCls} />
                 </Field>
+                <OgPreview
+                  title={single.og_title}
+                  description={single.og_description}
+                  image={single.og_image}
+                  domain={single.domain}
+                  slug={single.use_random_slug ? "" : single.slug}
+                />
                 <button type="submit" disabled={busy} className="w-full py-2.5 rounded-lg bg-emerald text-navy text-sm font-bold hover:bg-emerald-dim transition-colors disabled:opacity-60">
                   {busy ? "Membuat..." : "Buat Link"}
                 </button>
@@ -689,10 +705,71 @@ function VideoPicker({ value, onChange }) {
   );
 }
 
-function Field({ label, children }) {
+function OgPreview({ title, description, image, domain, slug }) {
+  const [failedImage, setFailedImage] = useState("");
+  const safeTitle = String(title || "").trim();
+  const safeDescription = String(description || "").trim();
+  const safeImage = String(image || "").trim();
+  const showImage = safeImage && failedImage !== safeImage;
+  const cleanDomain = String(domain || "")
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "");
+  const safeSlug = String(slug || "").trim();
+
   return (
     <div>
-      <label className="block text-xs font-semibold text-muted mb-1.5 uppercase tracking-wide">{label}</label>
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <label className="block text-xs font-semibold text-muted uppercase tracking-wide">Preview OG</label>
+        <span className="text-[10px] text-muted/70">tampilan saat link dibagikan</span>
+      </div>
+      <div className="rounded-xl border border-line bg-surface-2 overflow-hidden">
+        <div className="aspect-[1.91/1] bg-navy relative overflow-hidden">
+          {showImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={safeImage}
+              alt="Preview OG"
+              className="w-full h-full object-cover"
+              onError={() => setFailedImage(safeImage)}
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-muted/60">
+              <Icon name="eye" className="w-6 h-6" />
+              <span className="text-[10px] px-3 text-center">
+                {safeImage ? "Gambar gagal dimuat — cek URL" : "OG Image belum diisi"}
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="px-3.5 py-3 space-y-1">
+          <div className="text-[10px] text-muted/70 truncate">
+            <span className="uppercase tracking-wide">{cleanDomain || "domain"}</span>
+            {safeSlug ? <span>/{safeSlug}</span> : null}
+          </div>
+          <div className={`text-sm font-bold leading-snug line-clamp-2 ${safeTitle ? "text-foreground" : "text-muted/60 italic font-normal"}`}>
+            {safeTitle || "Judul preview belum diisi"}
+          </div>
+          <div className={`text-xs leading-snug line-clamp-2 ${safeDescription ? "text-muted" : "text-muted/50 italic"}`}>
+            {safeDescription || "Deskripsi preview belum diisi"}
+          </div>
+        </div>
+      </div>
+      {!safeTitle && !safeDescription && !safeImage && (
+        <p className="text-[11px] text-amber-300 mt-1.5">
+          Isi OG Title, OG Description, dan OG Image URL agar preview tampil.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Field({ label, children, right }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <label className="block text-xs font-semibold text-muted uppercase tracking-wide">{label}</label>
+        {right}
+      </div>
       {children}
     </div>
   );
