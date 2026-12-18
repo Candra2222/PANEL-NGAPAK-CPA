@@ -20,7 +20,7 @@ import {
   FaTiktok,
 } from "react-icons/fa6";
 import { SiThreads, SiMessenger } from "react-icons/si";
-import { hasFlag } from "country-flag-icons";
+import { countries as COUNTRY_CODES, hasFlag } from "country-flag-icons";
 import * as Flags from "country-flag-icons/react/3x2";
 
 const DEVICE_ICONS = {
@@ -129,15 +129,127 @@ export function NetworkLogo({ network, size = 16 }) {
   );
 }
 
+const COUNTRY_CODE_ALIASES = {
+  UK: "GB",
+  UKM: "GB",
+};
+
+let _countryNameToCode = null;
+function getCountryNameToCode() {
+  if (_countryNameToCode) return _countryNameToCode;
+  const map = new Map();
+  let dn = null;
+  try {
+    dn = new Intl.DisplayNames(["en"], { type: "region" });
+  } catch {}
+  for (const code of COUNTRY_CODES || []) {
+    const upper = String(code).toUpperCase();
+    if (dn) {
+      try {
+        const name = dn.of(upper);
+        if (name && typeof name === "string") {
+          map.set(name.toLowerCase(), upper);
+        }
+      } catch {}
+    }
+  }
+  // common aliases
+  map.set("united kingdom", "GB");
+  map.set("uk", "GB");
+  map.set("russia", "RU");
+  map.set("south korea", "KR");
+  map.set("north korea", "KP");
+  map.set("iran", "IR");
+  map.set("syria", "SY");
+  map.set("laos", "LA");
+  map.set("vietnam", "VN");
+  map.set("bolivia", "BO");
+  map.set("venezuela", "VE");
+  map.set("tanzania", "TZ");
+  map.set("moldova", "MD");
+  map.set("taiwan", "TW");
+  map.set("palestine", "PS");
+  _countryNameToCode = map;
+  return map;
+}
+
+function toCountryTitleCase(str) {
+  return String(str)
+    .trim()
+    .toLowerCase()
+    .replace(/(^|[\s\-('])([a-z])/g, (m, sep, c) => sep + c.toUpperCase());
+}
+
+function countryDisplayName(code, fallback) {
+  const upper = String(code || "").toUpperCase();
+  try {
+    const dn = new Intl.DisplayNames(["en"], { type: "region" });
+    const name = dn.of(upper);
+    if (name && name !== upper) return name;
+  } catch {}
+  return fallback || upper;
+}
+
+function resolveCountry(country) {
+  const raw = String(country ?? "").trim().replace(/\s+/g, " ");
+  if (!raw) return { raw: "", code: "", name: "" };
+
+  const upper = raw.toUpperCase();
+  const alias = COUNTRY_CODE_ALIASES[upper];
+
+  // ISO-2 code input (e.g. "ID", "us")
+  if (alias || /^[A-Z]{2}$/.test(upper)) {
+    const code = alias || upper;
+    if (hasFlag(code)) {
+      return { raw, code, name: countryDisplayName(code, toCountryTitleCase(raw)) };
+    }
+  }
+
+  // Full country name input (e.g. "Indonesia", "UNITED STATES")
+  const byName = getCountryNameToCode().get(raw.toLowerCase());
+  if (byName && hasFlag(byName)) {
+    return { raw, code: byName, name: countryDisplayName(byName, toCountryTitleCase(raw)) };
+  }
+
+  // Fallback: keep a readable name
+  return { raw, code: "", name: /^[A-Z]{2}$/.test(upper) ? upper : toCountryTitleCase(raw) };
+}
+
 export function flagEmoji(country) {
-  const code = (country || "").toUpperCase();
-  if (code.length !== 2) return "🏳️";
+  const { code } = resolveCountry(country);
+  if (code.length !== 2 || !hasFlag(code)) return "???";
   return String.fromCodePoint(...[...code].map((c) => 127397 + c.charCodeAt(0)));
 }
 
 export function CountryFlag({ country, size = 18 }) {
-  const code = (country || "").toUpperCase();
-  const Flag = hasFlag(code) ? Flags[code] : null;
-  if (!Flag) return null;
-  return <Flag width={size} height={Math.round(size * 0.75)} title={country} aria-label={country} />;
+  const { raw, code, name } = resolveCountry(country);
+  if (!raw) {
+    return <span className="text-xs text-muted">-</span>;
+  }
+
+  const Flag = code.length === 2 && hasFlag(code) ? Flags[code] : null;
+  const label = name || raw;
+
+  if (Flag) {
+    return (
+      <span className="inline-flex items-center gap-1.5" title={label} aria-label={label}>
+        <Flag
+          width={size}
+          height={Math.round(size * 0.75)}
+          style={{ display: "inline-block", verticalAlign: "middle", borderRadius: 2, flexShrink: 0 }}
+        />
+      </span>
+    );
+  }
+
+  // Fallback: tampilkan nama/kode negara agar tidak kosong saat format tidak dikenali.
+  return (
+    <span
+      className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold bg-surface-2 border border-line text-muted"
+      title={label}
+      aria-label={label}
+    >
+      {label.length > 14 ? label.slice(0, 14) + "?" : label}
+    </span>
+  );
 }

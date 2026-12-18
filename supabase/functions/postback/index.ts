@@ -144,11 +144,34 @@ Deno.serve(async (req) => {
       }, { row: trafficLogs[0], diff: Infinity }).row
     : null;
 
+  const normalizeCountry = (value: unknown) => {
+    const raw = value == null ? "" : String(value).trim().replace(/\s+/g, " ");
+    if (!raw) return null;
+    const upper = raw.toUpperCase();
+    const alias: Record<string, string> = { UK: "GB", UKM: "GB" };
+    const code = alias[upper] || (/^[A-Z]{2}$/.test(upper) ? upper : "");
+    if (code) {
+      try {
+        const name = new Intl.DisplayNames(["en"], { type: "region" }).of(code);
+        if (name && typeof name === "string" && name !== code) return name;
+      } catch {}
+      return code;
+    }
+    // Nama negara penuh -> kapital di awal tiap kata (bukan ALL CAPS / bukan ISO-2)
+    return raw
+      .toLowerCase()
+      .replace(/(^|[\s\-('])([a-z])/g, (m, sep, c) => sep + c.toUpperCase())
+      .slice(0, 64);
+  };
+
+  const rawCountry = pick(params, ["country", "country_code", "geo", "cc"]);
+  const country = normalizeCountry(rawCountry);
+
   const insert = {
     panel_id: panel?.id || null,
     sub_id: subId,
     network_name: normalizeNetwork(pick(params, ["network", "network_name"])),
-    country: pick(params, ["country"]) || null,
+    country,
     earning: toNum(pick(params, ["earning", "payout", "sum", "commission"])),
     click_id: clickId,
     ip_address: pick(params, ["ip", "ip_address"]) || lastTraffic?.ip_address || null,
